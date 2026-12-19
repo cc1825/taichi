@@ -1636,37 +1636,58 @@ async function startExport() {
   }
 }
 
-function finalizeExport(blob, ext, outDur) {
-  E.exporting = false;
-  E.exportCancel = false;
-  const extFinal = ext === 'mp4' ? 'mp4' : 'webm';
-  const filename = `태극권_연습_${todayStamp()}.${extFinal}`;
-  if (E.resultUrl) { try { URL.revokeObjectURL(E.resultUrl); } catch (e) { /* ignore */ } }
-  E.resultUrl = URL.createObjectURL(blob);
-  E.lastExport = { blob, filename, url: E.resultUrl, size: blob.size, type: blob.type, duration: outDur };
-  $('exportResultVideo').src = E.resultUrl;
-  $('exportFileName').textContent = `${filename} · ${(blob.size / 1048576).toFixed(1)}MB · ${fmtFine(outDur)}`;
-  const a = $('btnDownload');
-  a.href = E.resultUrl;
-  a.download = filename;
-  showExportModal('result');
-  // 자동으로 한 번 내려받기 시도
+function canShareFile(file) {
+  try {
+    return !!(file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+  } catch (e) { return false; }
+}
+
+function triggerDownload(url, filename) {
   try {
     const tmpA = document.createElement('a');
-    tmpA.href = E.resultUrl;
+    tmpA.href = url;
     tmpA.download = filename;
     tmpA.style.display = 'none';
     document.body.appendChild(tmpA);
     tmpA.click();
     tmpA.remove();
   } catch (e) { /* ignore */ }
+}
+
+function finalizeExport(blob, ext, outDur) {
+  E.exporting = false;
+  E.exportCancel = false;
+  const extFinal = ext === 'mp4' ? 'mp4' : 'webm';
+  const filename = `태극권_연습_${todayStamp()}.${extFinal}`;
+  const fileType = blob.type || (extFinal === 'mp4' ? 'video/mp4' : 'video/webm');
+  let file = null;
+  try { file = new File([blob], filename, { type: fileType }); } catch (e) { file = null; }
+  const shareReady = canShareFile(file);
+  if (E.resultUrl) { try { URL.revokeObjectURL(E.resultUrl); } catch (e) { /* ignore */ } }
+  E.resultUrl = URL.createObjectURL(blob);
+  E.lastExport = { blob, file, filename, url: E.resultUrl, size: blob.size, type: fileType, duration: outDur };
+  $('exportResultVideo').src = E.resultUrl;
+  $('exportFileName').textContent = `${filename} · ${(blob.size / 1048576).toFixed(1)}MB · ${fmtFine(outDur)}`;
+  const a = $('btnDownload');
+  a.href = E.resultUrl;
+  a.download = filename;
+  // 공유(사진첩 저장)를 지원하는 모바일 브라우저: 두 버튼을 함께 보여 주고 자동 파일 저장은 하지 않는다.
+  $('btnShare').hidden = !shareReady;
+  a.classList.toggle('mint', !shareReady);
+  a.classList.toggle('dark-ghost', shareReady);
+  $('exportTip').textContent = shareReady
+    ? '사진첩에 저장을 누르면 공유 창이 열려요. 공유 창에서 ‘비디오 저장’을 누르면 사진첩에 저장됩니다.'
+    : '저장 버튼이 열리지 않으면 영상을 길게 눌러 ‘비디오 저장’을 선택하세요.';
+  showExportModal('result');
+  // PC 등 공유를 지원하지 않는 환경에서만 자동으로 한 번 내려받기 시도
+  if (!shareReady) triggerDownload(E.resultUrl, filename);
   // 편집기 상태 복구
   const v = edVideo();
   v.muted = true;
   v.playbackRate = E.speed;
   try { v.currentTime = clamp(E.playhead, E.trimStart, E.trimEnd); } catch (e) { /* ignore */ }
   updateEditorPlayUI();
-  toast('내보내기 완료! 기기에 저장했어요.');
+  toast(shareReady ? '내보내기 완료! 사진첩에 저장을 눌러 주세요.' : '내보내기 완료! 파일로 저장했어요.');
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1954,6 +1975,34 @@ function bindEditor() {
     $('exportSub').textContent = '취소하는 중…';
   });
   $('btnExportAgain').addEventListener('click', () => hideExportModal());
+  // iOS Safari에서는 navigator.share()를 클릭 핸들러 안에서 바로(await 없이) 호출해야 공유 창이 열린다.
+  $('btnShare').addEventListener('click', () => {
+    const ex = E.lastExport;
+    if (!ex || !ex.file) return;
+    const file = ex.file;
+    let shared = false;
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        shared = true;
+      }
+    } catch (e) { shared = false; }
+    if (!shared) {
+      triggerDownload(ex.url, ex.filename);
+      toast('이 브라우저는 공유를 지원하지 않아 파일로 다운로드했어요.', 3600);
+      return;
+    }
+    navigator.share({ files: [file], title: '태극권 연습' })
+      .then(() => toast('공유 창에서 ‘비디오 저장’을 누르면 사진첩에 저장됩니다.', 3600))
+      .catch(err => {
+        if (err && err.name === 'AbortError') return; // 사용자가 공유 창을 닫음
+        if (err && err.name === 'NotAllowedError') {
+          toast('공유 창을 열 수 없어요. ‘💾 파일로 다운로드’를 눌러 주세요.', 4000);
+          return;
+        }
+        triggerDownload(ex.url, ex.filename);
+        toast('공유를 열지 못해 파일로 다운로드했어요.', 3600);
+      });
+  });
 
   // 내보내기 모달 바깥 클릭으로 닫기 (진행 중이 아닐 때)
   $('exportModal').addEventListener('click', e => {
