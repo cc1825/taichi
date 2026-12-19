@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#20241f">
+<title>태극연무 · 태극권 24식 · 태극선 연습 · 녹화 · 편집</title>
+<meta name="description" content="양식 24식과 태극선(부채) 시범 영상을 보며 거울 카메라로 따라 연습하고, 시범 소리까지 함께 녹화해 캡컷 스타일 편집 스튜디오에서 자르고 음악을 입혀 내보내는 태극권 연습 웹앱.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Noto+Serif+SC:wght@400;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-100 -100 200 200'%3E%3Ccircle r='96' fill='%23b23a2a'/%3E%3Cpath d='M0-70a70 70 0 0 1 0 140 35 35 0 0 0 0-70 35 35 0 0 1 0-70z' fill='%23f5efe0'/%3E%3Ccircle cy='-35' r='10' fill='%23f5efe0'/%3E%3Ccircle cy='35' r='10' fill='%23b23a2a'/%3E%3C/svg%3E">
+</head>
+<body data-tab="practice">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="4" width="5" height="16" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/></symbol>
+  <symbol id="i-youtube" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.2l5 2.8-5 2.8z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h9A1.5 1.5 0 0 1 15 8.5v7A1.5 1.5 0 0 1 13.5 17h-9A1.5 1.5 0 0 1 3 15.5z"/><path d="M15 10.8l6-3.3v9l-6-3.3z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></symbol>
+  <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2.4 2.6"/><path d="M8.5 7L4 12l4.5 5z"/><path d="M15.5 7L20 12l-4.5 5z"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 20V5"/><path d="M4.5 8.5L8 5l3.5 3.5"/><path d="M16 4v15"/><path d="M12.5 15.5L16 19l3.5-3.5"/></symbol>
+  <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.8"/><circle cx="6" cy="17.5" r="2.8"/><path d="M8.3 8.4L20 19"/><path d="M8.3 15.6L20 5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2.4 2.6"/><path d="M9 6H5l4 4z"/><path d="M15 18h4l-4-4z"/><path d="M5 6v12h4"/><path d="M15 18h4V6h-4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></symbol>
+</svg>
+
+<div class="bg-art" aria-hidden="true">
+  <svg class="taiji-watermark" viewBox="-100 -100 200 200">
+    <circle r="93" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M0-90a90 90 0 0 1 0 180 45 45 0 0 0 0-90 45 45 0 0 1 0-90z" fill="currentColor"/>
+    <circle cy="-45" r="11" fill="var(--paper)"/>
+    <circle cy="45" r="11" fill="currentColor"/>
+  </svg>
+  <svg class="ink-mountains" viewBox="0 0 1440 300" preserveAspectRatio="none">
+    <path d="M0 220 C 120 150 190 190 290 140 C 380 95 440 170 540 150 C 650 128 710 60 820 120 C 900 165 980 110 1080 150 C 1190 195 1280 130 1440 175 L1440 300 L0 300 Z" fill="currentColor" opacity=".06"/>
+    <path d="M0 260 C 160 220 260 240 380 200 C 500 160 600 230 740 215 C 880 200 960 150 1100 205 C 1220 250 1330 215 1440 235 L1440 300 L0 300 Z" fill="currentColor" opacity=".08"/>
+  </svg>
+</div>
+
+<header class="topbar">
+  <a class="brand" href="#practice" id="brandHome" aria-label="태극연무 홈">
+    <span class="seal" aria-hidden="true"><i>太</i><i>極</i></span>
+    <span class="brand-text"><strong>태극연무</strong><em>太極拳 · 太極扇 修練</em></span>
+  </a>
+  <nav class="tabs" role="tablist" aria-label="화면 전환">
+    <button class="tab is-active" id="tabPractice" data-tab="practice" role="tab" aria-selected="true"><span class="tab-ic">演</span>연습 · 녹화</button>
+    <button class="tab" id="tabGuide" data-tab="guide" role="tab" aria-selected="false"><span class="tab-ic">譜</span>동작 가이드</button>
+    <button class="tab" id="tabEditor" data-tab="editor" role="tab" aria-selected="false"><span class="tab-ic">剪</span>편집 스튜디오<span class="ed-dot" id="editorDot" hidden></span></button>
+  </nav>
+</header>
+
+<main id="main">
+
+<!-- ════════════════════ 연습 · 녹화 ════════════════════ -->
+<section id="viewPractice" class="view is-active" aria-label="연습과 녹화">
+
+  <div class="source-card paper">
+    <div class="source-row">
+      <div class="chips" role="group" aria-label="시범 영상 선택">
+        <button class="chip is-active" id="preset24" data-preset="24"><span class="chip-cn">二十四式</span>양식 24식</button>
+        <button class="chip" id="presetFan" data-preset="fan"><span class="chip-cn">太極扇</span>태극선(부채)</button>
+        <button class="chip" id="btnOwnVideo"><svg class="ic"><use href="#i-upload"/></svg>내 영상 업로드</button>
+        <button class="chip" id="btnYtToggle"><svg class="ic"><use href="#i-youtube"/></svg>유튜브 링크</button>
+        <input type="file" id="ownVideoInput" accept="video/*" hidden>
+      </div>
+      <div class="source-meta">
+        <span class="mode-badge" id="modeBadge">프리셋</span>
+        <span class="source-name" id="sourceName">양식 24식 · 简化二十四式太极拳</span>
+      </div>
+    </div>
+    <div class="yt-row" id="ytRow" hidden>
+      <input type="url" id="ytUrlInput" placeholder="유튜브 링크 붙여넣기 — https://youtu.be/… 또는 youtube.com/watch?v=…" autocomplete="off" spellcheck="false" inputmode="url">
+      <button class="btn jade" id="btnYtAdd">불러오기</button>
+    </div>
+    <div class="notice amber" id="ytNotice" hidden>
+      <strong>유튜브 모드 안내</strong> — 유튜브는 보안 정책상 영상·소리를 브라우저로 직접 녹화할 수 없어요. 녹화하면 <b>내 카메라 화면만</b> 담기고, 시범 소리는 <b>마이크를 켜서 수음</b>하거나 <b>편집 스튜디오에서 음악을 입혀</b> 주세요.
+    </div>
+    <div class="notice" id="customNotice" hidden>
+      <strong>내 영상 모드</strong> — 불러온 영상의 소리도 녹화에 함께 담겨요. (브라우저가 재생할 수 있는 MP4 · MOV · WebM)
+    </div>
+  </div>
+
+  <div class="stage-wrap" id="stageWrap" data-split="stack" data-swap="false">
+    <div class="stage" id="stage">
+      <div class="panel panel-demo" id="panelDemo">
+        <video id="demoVideo" playsinline webkit-playsinline preload="auto"></video>
+        <div class="yt-holder" id="ytHolder" hidden><div id="ytPlayer"></div></div>
+        <div class="demo-placeholder" id="demoPlaceholder" hidden><span class="spinner"></span><p>시범 영상을 준비하고 있어요…</p></div>
+        <div class="panel-tag">시범 <span class="tag-cn" id="demoTagCn">二十四式</span><span class="tag-mirror" id="demoMirrorTag" hidden>거울 반전</span></div>
+      </div>
+      <div class="panel panel-self" id="panelSelf">
+        <video id="selfVideo" playsinline autoplay muted></video>
+        <div class="self-placeholder" id="selfPlaceholder">
+          <span class="placeholder-ring" aria-hidden="true"></span>
+          <p>전면 카메라를 켜면<br>거울처럼 내 모습을 보며 따라 할 수 있어요</p>
+          <button class="btn jade sm" id="btnCamEnable"><svg class="ic"><use href="#i-camera"/></svg>카메라 켜기</button>
+        </div>
+        <div class="panel-tag">내 모습 <span class="cam-state" id="camState">꺼짐</span></div>
+        <div class="rec-pill" id="recPill" hidden><i></i>REC <span id="recTime">00:00</span></div>
+      </div>
+      <div class="countdown" id="countdown" hidden>
+        <span class="count-ripple" aria-hidden="true"></span>
+        <span class="count-num" id="countNum">3</span>
+        <span class="count-label">호흡을 고르고, 자세를 낮추세요</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="paper progress-card">
+    <div class="progress-top">
+      <span class="progress-title">시범 영상 <b id="demoTime">0:00 / 0:00</b></span>
+      <span class="ab-readout" id="abInfo">A–B 반복 꺼짐</span>
+    </div>
+    <div class="progress-wrap" id="progressWrap">
+      <div class="ab-zone" id="abZone" hidden></div>
+      <input type="range" id="demoSeek" min="0" max="100" step="0.01" value="0" aria-label="시범 영상 진행">
+      <span class="ab-mark a" id="abMarkA" hidden>A</span>
+      <span class="ab-mark b" id="abMarkB" hidden>B</span>
+    </div>
+  </div>
+
+  <div class="paper control-card">
+    <div class="ctrl-line">
+      <button class="btn primary lg" id="btnPlay"><svg class="ic"><use href="#i-play"/></svg><span id="btnPlayLabel">연습 시작</span></button>
+      <button class="btn ghost" id="btnRestart"><svg class="ic"><use href="#i-restart"/></svg>처음부터</button>
+      <div class="seg" id="speedSeg" role="group" aria-label="재생 속도">
+        <button data-speed="0.5">0.5x</button>
+        <button data-speed="0.75">0.75x</button>
+        <button data-speed="1" class="is-active">1.0x</button>
+      </div>
+      <button class="btn toggle" id="btnDemoMirror" aria-pressed="false"><svg class="ic"><use href="#i-mirror"/></svg>거울 반전</button>
+      <button class="btn toggle" id="btnSplitOrient" aria-pressed="false"><svg class="ic"><use href="#i-split"/></svg><span id="splitLabel">좌우 분할</span></button>
+      <button class="btn toggle" id="btnSwap" aria-pressed="false"><svg class="ic"><use href="#i-swap"/></svg>위치 바꾸기</button>
+    </div>
+    <div class="ctrl-line secondary">
+      <div class="ab-group">
+        <span class="ab-label">A–B 구간 반복</span>
+        <button class="btn ghost sm" id="btnSetA">A 지정</button>
+        <button class="btn ghost sm" id="btnSetB">B 지정</button>
+        <button class="btn toggle sm" id="btnAbToggle" aria-pressed="false">반복 꺼짐</button>
+        <button class="btn ghost sm" id="btnAbClear">해제</button>
+      </div>
+      <label class="check"><input type="checkbox" id="chkCountdown" checked><span>카운트다운 3·2·1</span></label>
+      <label class="check"><input type="checkbox" id="chkDemoSound" checked><span>시범 소리</span></label>
+      <button class="btn toggle" id="btnMic" aria-pressed="false"><svg class="ic"><use href="#i-mic"/></svg><span id="micLabel">마이크 꺼짐</span></button>
+      <button class="btn ghost" id="btnCamEnable2"><svg class="ic"><use href="#i-camera"/></svg>카메라 켜기</button>
+    </div>
+    <div class="rec-line">
+      <button class="rec-btn" id="btnRecord"><span class="rec-circle"></span><span>녹화 시작</span></button>
+      <button class="rec-btn is-stop" id="btnStop" hidden><span class="rec-square"></span><span>녹화 종료</span></button>
+      <span class="rec-hint" id="recHint">녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 시범 소리까지 함께 담겨요.</span>
+      <button class="btn gold" id="btnGoEditor" hidden>편집 스튜디오에서 다듬기 →</button>
+    </div>
+  </div>
+
+  <details class="paper guide-strip">
+    <summary>처음이신가요? — 3분 사용 안내</summary>
+    <ol>
+      <li><b>시범 선택</b> — 양식 24식·태극선 프리셋, 내 영상, 유튜브 링크 중에서 고릅니다.</li>
+      <li><b>구도 맞추기</b> — <i>좌우 분할</i>과 <i>위치 바꾸기</i>로 시범과 내 모습을 원하는 방향으로 놓고, <i>거울 반전</i>으로 시범을 좌우 반전해 따라 하기 쉽게 만듭니다.</li>
+      <li><b>구간 반복</b> — 어려운 동작은 A 지정·B 지정 후 <i>반복</i>을 켜고 0.5x·0.75x로 천천히 익힙니다.</li>
+      <li><b>녹화</b> — 녹화를 누르면 카운트다운 뒤 <i>시범 영상 + 내 모습</i>이 한 화면으로 녹화되고, 시범 영상 소리(음악·구령)도 함께 담깁니다.</li>
+      <li><b>편집 · 저장</b> — 녹화가 끝나면 편집 스튜디오에서 앞뒤 자르기, 좌우 반전, 배속, 시범 소리·내 음악을 골라 내보냅니다.</li>
+    </ol>
+  </details>
+</section>
+
+<!-- ════════════════════ 동작 가이드 ════════════════════ -->
+<section id="viewGuide" class="view" aria-label="동작 가이드" hidden>
+  <div class="guide-hero paper">
+    <div class="guide-hero-seal" aria-hidden="true">太极拳谱</div>
+    <div class="guide-hero-cn">簡化二十四式太極拳 · 太極扇</div>
+    <h1>동작 가이드</h1>
+    <p>한자 · 병음 · 한국어 명칭과 <b>허리 · 시선 · 체중 이동 · 호흡</b>의 요점을 한곳에 정리했습니다. 수련 전 한 번 훑어보세요.</p>
+    <div class="sub-switch" role="tablist" aria-label="가이드 종류">
+      <button class="is-active" data-guidetab="forms" id="guideTabForms" role="tab" aria-selected="true">양식 24식 · 24동작</button>
+      <button data-guidetab="fan" id="guideTabFan" role="tab" aria-selected="false">태극선 · 기본기와 호흡</button>
+    </div>
+  </div>
+  <div id="guideForms" class="guide-pane">
+    <div class="paper guide-principles" id="principlesBox"></div>
+    <div class="form-grid" id="formList"></div>
+  </div>
+  <div id="guideFan" class="guide-pane" hidden></div>
+</section>
+
+<!-- ════════════════════ 편집 스튜디오 ════════════════════ -->
+<section id="viewEditor" class="view" aria-label="편집 스튜디오" hidden>
+
+  <div id="edEmpty" class="ed-empty">
+    <div class="ed-empty-ic"><svg class="ic"><use href="#i-scissors"/></svg></div>
+    <h2>아직 편집할 영상이 없어요</h2>
+    <p>연습 화면에서 녹화를 마치면 자동으로 이곳에 열립니다.<br>이미 찍어 둔 영상도 불러와서 자르고 음악을 입힐 수 있어요.</p>
+    <div class="ed-empty-btns">
+      <button class="btn mint" id="btnEmptyPractice">연습 · 녹화하러 가기</button>
+      <button class="btn dark-ghost" id="btnEmptyLoad">기존 영상 불러오기</button>
+    </div>
+  </div>
+
+  <div id="edStudio" hidden>
+    <div class="ed-topbar">
+      <div class="ed-file">
+        <span class="ed-badge" id="edSourceBadge">녹화 영상</span>
+        <span class="ed-filename" id="edFileName">—</span>
+      </div>
+      <div class="ed-topbtns">
+        <button class="btn dark-ghost" id="btnEdLoad"><svg class="ic"><use href="#i-upload"/></svg>기존 영상 불러오기</button>
+        <button class="btn mint" id="btnExport"><svg class="ic"><use href="#i-download"/></svg>내보내기</button>
+      </div>
+      <input type="file" id="edLoadInput" accept="video/*" hidden>
+    </div>
+
+    <div class="ed-grid">
+      <div class="ed-main">
+        <div class="ed-preview-card">
+          <div class="ed-stage" id="edStage">
+            <video id="edVideo" playsinline webkit-playsinline preload="auto" muted></video>
+            <div class="ed-compare" id="edCompare" hidden>
+              <video id="edDemo" playsinline webkit-playsinline muted preload="auto"></video>
+              <span class="ed-compare-tag">시범</span>
+            </div>
+            <div class="ed-compare-empty" id="edCompareEmpty" hidden>유튜브 시범 영상은 비교 화면에서 재생할 수 없어요</div>
+          </div>
+          <div class="ed-preview-ctrl">
+            <button class="ed-icbtn" id="edPlay" aria-label="재생"><svg class="ic"><use href="#i-play"/></svg></button>
+            <span class="ed-time" id="edTime">0:00.0 / 0:00.0</span>
+            <div class="ed-ctrl-right">
+              <button class="ed-chip" id="edCompareToggle" aria-pressed="false"><svg class="ic"><use href="#i-compare"/></svg>시범과 비교</button>
+              <button class="ed-chip" id="edFlipToggle" aria-pressed="false"><svg class="ic"><use href="#i-flip"/></svg>좌우 반전</button>
+              <div class="seg dark" id="edSpeedSeg" role="group" aria-label="미리보기 배속">
+                <button data-speed="0.5">0.5x</button>
+                <button data-speed="0.75">0.75x</button>
+                <button data-speed="1" class="is-active">1.0x</button>
+                <button data-speed="1.25">1.25x</button>
+                <button data-speed="1.5">1.5x</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ed-timeline-card">
+          <div class="tl-head">
+            <span class="tl-title">타임라인</span>
+            <span class="tl-triminfo" id="tlTrimInfo">0:00.0 – 0:00.0 · 길이 0:00.0</span>
+            <button class="ed-link" id="btnTrimReset">자르기 초기화</button>
+          </div>
+          <div class="tl-body" id="tlBody">
+            <div class="tl-ruler" id="tlRuler"></div>
+            <div class="tl-track-row tl-video-row">
+              <div class="tl-track-label">영상</div>
+              <div class="tl-lane" id="tlVideoLane">
+                <div class="tl-film" id="tlFilm"></div>
+                <div class="tl-dim left" id="tlDimL"></div>
+                <div class="tl-dim right" id="tlDimR"></div>
+                <div class="tl-selection" id="tlSelection">
+                  <div class="tl-thumbs" id="tlThumbs"></div>
+                  <button class="trim-handle left" id="trimHandleL" aria-label="시작 지점 자르기"><i></i></button>
+                  <button class="trim-handle right" id="trimHandleR" aria-label="끝 지점 자르기"><i></i></button>
+                </div>
+              </div>
+            </div>
+            <div class="tl-track-row tl-audio-row">
+              <div class="tl-track-label">오디오</div>
+              <div class="tl-lane" id="tlAudioLane">
+                <div class="tl-base-audio" id="tlBaseAudio"><span class="tl-base-label" id="tlBaseLabel">녹음된 원음</span></div>
+                <div class="tl-music" id="tlMusic" hidden>
+                  <canvas id="tlMusicWave"></canvas>
+                  <span class="tl-music-name" id="tlMusicName">음악</span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-playhead" id="tlPlayhead"><span></span></div>
+          </div>
+          <div class="tl-foot">
+            <span><i class="dot mint"></i>선택 구간이 내보내집니다</span>
+            <span><i class="dot gold"></i>음악 블록은 좌우로 끌어 시작 지점을 옮길 수 있어요</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="ed-side">
+        <div class="ed-panel">
+          <h3 class="ed-h">오디오 · 음악</h3>
+          <div class="ed-radios" id="edAudioModes">
+            <label class="ed-radio" id="lblAudDemo"><input type="radio" name="audMode" value="demo" id="audDemo"><span class="er-dot"></span><span class="er-text"><b>시범 영상 소리 그대로</b><em>24식 · 태극선 시범의 원음(음악 · 구령)</em></span></label>
+            <label class="ed-radio"><input type="radio" name="audMode" value="rec" id="audRec" checked><span class="er-dot"></span><span class="er-text"><b>녹음된 원음</b><em>녹화할 때 함께 담긴 소리</em></span></label>
+            <label class="ed-radio"><input type="radio" name="audMode" value="music" id="audMusic"><span class="er-dot"></span><span class="er-text"><b>내 음악 파일 넣기</b><em>MP3 · M4A · WAV 업로드</em></span></label>
+          </div>
+          <p class="ed-note" id="edAudioNote" hidden></p>
+
+          <div class="ed-music-box" id="edMusicBox">
+            <div class="ed-music-row">
+              <button class="btn dark-ghost sm" id="btnMusicPick"><svg class="ic"><use href="#i-music"/></svg>음악 파일 선택</button>
+              <span class="ed-music-file" id="edMusicFile">선택된 음악 없음</span>
+              <input type="file" id="musicInput" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" hidden>
+            </div>
+            <label class="ed-slider-row">
+              <span>음악 시작 오프셋 <b id="edOffsetVal">0.0초</b></span>
+              <input type="range" id="edOffset" min="0" max="30" step="0.1" value="0">
+            </label>
+            <label class="ed-slider-row">
+              <span>음악 볼륨 <b id="edMusicVolVal">80%</b></span>
+              <input type="range" id="edMusicVol" min="0" max="150" step="1" value="80">
+            </label>
+          </div>
+
+          <label class="ed-slider-row base-vol">
+            <span>원음 볼륨 <b id="edBaseVolVal">100%</b></span>
+            <input type="range" id="edBaseVol" min="0" max="150" step="1" value="100">
+          </label>
+
+          <div class="ed-export-box">
+            <div class="ed-export-meta" id="edExportMeta">길이 0:00.0 · 1.0x · 반전 꺼짐</div>
+            <button class="btn mint wide" id="btnExport2"><svg class="ic"><use href="#i-download"/></svg>영상 내보내기</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <audio id="edRecAudio" preload="auto"></audio>
+  <audio id="edMusic" preload="auto" loop></audio>
+
+  <!-- 내보내기 모달 -->
+  <div class="modal" id="exportModal" hidden role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="modal-card">
+      <div id="exportProgressPane">
+        <h3 id="exportTitle">영상을 내보내는 중…</h3>
+        <div class="export-ring">
+          <svg viewBox="0 0 72 72"><circle class="ring-bg" cx="36" cy="36" r="30"/><circle class="ring-fg" id="exportRingFg" cx="36" cy="36" r="30"/></svg>
+          <b id="exportPct">0%</b>
+        </div>
+        <p class="export-sub" id="exportSub">타임라인을 차분히 렌더링하고 있어요. 화면을 유지해 주세요.</p>
+        <div class="export-bar"><i id="exportBarFill"></i></div>
+        <div class="export-meta-row"><span id="exportElapsed">0:00</span><span id="exportTotal">0:00</span></div>
+        <button class="btn dark-ghost" id="btnExportCancel">취소</button>
+      </div>
+      <div id="exportResultPane" hidden>
+        <h3>내보내기 완료</h3>
+        <div class="export-preview"><video id="exportResultVideo" controls playsinline></video></div>
+        <p class="export-filename" id="exportFileName">—</p>
+        <div class="export-actions">
+          <a class="btn mint" id="btnDownload" download><svg class="ic"><use href="#i-download"/></svg>기기에 저장</a>
+          <button class="btn dark-ghost" id="btnExportAgain">다시 편집하기</button>
+        </div>
+        <p class="export-tip">저장 버튼이 열리지 않으면 영상을 길게 눌러 ‘비디오 저장’을 선택하세요.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot">
+  <span>太極拳 24式 · 太極扇 修練 · 錄畫 · 編輯</span>
+  <span>기록은 이 기기 안에서만 처리됩니다</span>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="js/data.js" defer></script>
+<script src="js/app.js" defer></script>
+</body>
+</html>

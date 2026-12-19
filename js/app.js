@@ -1,0 +1,2078 @@
+/* ═══════════════════════════════════════════════════════════════
+   태극연무 — 연습 · 녹화 · 동작 가이드 · 편집 스튜디오
+   ═══════════════════════════════════════════════════════════════ */
+(() => {
+'use strict';
+
+const $ = id => document.getElementById(id);
+const D = window.TAICHI_DATA || { principles:{items:[]}, forms:[], fan:[], breath:{boxes:[],list:[]} };
+
+/* ───────────── 작은 유틸 ───────────── */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const pad2 = n => String(n).padStart(2, '0');
+function fmtClock(sec) {
+  sec = Math.max(0, sec || 0);
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return `${m}:${pad2(s)}`;
+}
+function fmtFine(sec) {
+  sec = Math.max(0, sec || 0);
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  const d = Math.floor((sec - Math.floor(sec)) * 10);
+  return `${m}:${pad2(s)}.${d}`;
+}
+function todayStamp() {
+  const n = new Date();
+  return `${n.getFullYear()}${pad2(n.getMonth() + 1)}${pad2(n.getDate())}`;
+}
+let toastTimer = 0;
+function toast(msg, ms = 2800) {
+  const el = $('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+function waitEvent(el, evt, timeout = 5000) {
+  return new Promise((res, rej) => {
+    let done = false;
+    const on = e => { if (done) return; done = true; clearTimeout(timer); el.removeEventListener(evt, on); res(e); };
+    const timer = setTimeout(() => { if (done) return; done = true; el.removeEventListener(evt, on); rej(new Error('timeout ' + evt)); }, timeout);
+    el.addEventListener(evt, on);
+  });
+}
+function waitSeek(video, timeout = 2500) {
+  return new Promise(res => {
+    let done = false;
+    const finish = v => { if (done) return; done = true; video.removeEventListener('seeked', finish); res(v); };
+    const on = () => finish(true);
+    video.addEventListener('seeked', on);
+    setTimeout(() => { if (!done && !video.seeking && video.readyState >= 1) finish(true); }, 80);
+    setTimeout(() => finish(false), timeout);
+  });
+}
+function roundRectPath(g, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+/* ───────────── 코덱 자동 선택 ───────────── */const MIME_CANDIDATES = [
+  ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'mp4'],
+  ['video/mp4;codecs=avc1.4D401F,mp4a.40.2', 'mp4'],
+  ['video/mp4;codecs=avc1,mp4a.40.2', 'mp4'],
+  ['video/mp4;codecs=avc3.42E01E,mp4a.40.2', 'mp4'],
+  ['video/webm;codecs=vp9,opus', 'webm'],
+  ['video/webm;codecs=vp8,opus', 'webm'],
+  ['video/webm', 'webm']
+];
+function pickRecorderMime() {
+  if (!window.MediaRecorder) return { mime: '', ext: 'webm' };
+  for (const [m, ext] of MIME_CANDIDATES) {
+    try { if (MediaRecorder.isTypeSupported(m)) return { mime: m, ext }; } catch (e) { /* skip */ }
+  }
+  return { mime: '', ext: 'webm' };
+}
+function extFromMime(m) {
+  if (!m) return '';
+  if (m.includes('mp4')) return 'mp4';
+  if (m.includes('webm')) return 'webm';
+  return '';
+}
+
+/* ───────────── 유튜브 ID 파싱 ───────────── */
+function parseYouTubeId(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})/);
+  if (m) return m[1];
+  try {
+    const u = new URL(s);
+    const v = u.searchParams.get('v');
+    if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+  } catch (e) { /* not url */ }
+  return null;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   상태
+   ═══════════════════════════════════════════════════════════════ */
+const PRESETS = {
+  '24': { cn: '二十四式', full: '양식 24식 · 简化二十四式太极拳', short: '양식 24식', url: 'videos/taichi_24.mp4' },
+  'fan': { cn: '太極扇', full: '태극선(부채) · 太極扇', short: '태극선(부채)', url: 'videos/taichi_fan.mp4' }
+};
+
+const P = {
+  preset: '24', type: 'preset', url: PRESETS['24'].url, name: PRESETS['24'].short, full: PRESETS['24'].full, cn: PRESETS['24'].cn,
+  demoUrl: PRESETS['24'].url, demoLabel: PRESETS['24'].full, demoCn: PRESETS['24'].cn,
+  speed: 1, mirror: false, split: 'stack', swap: false,
+  ab: { a: null, b: null, on: false },
+  countdown: true, demoAudible: true, micOn: false,
+  yt: { id: null, player: null, ready: false, time: 0, duration: 0, state: -1 },
+  cam: { stream: null, on: false },
+  audio: { ctx: null, dest: null, demoGain: null, micGain: null, demoSrc: null, micSrc: null, micStream: null },
+  rec: { active: false, recorder: null, chunks: [], canvas: null, drawId: 0, timer: 0, startTs: 0, mime: '', ext: '', sourceSnapshot: null },
+  recordings: []
+};
+
+const E = {
+  loaded: false, blob: null, url: null, name: '', ext: '', mime: '', isRecorded: false, knownDuration: 0,
+  duration: 0, width: 720, height: 1280, trimStart: 0, trimEnd: 0,
+  speed: 1, flip: false, compare: false,
+  playhead: 0, playing: false, rafId: 0,
+  audioMode: 'rec', baseVolume: 1, musicVolume: 0.8,
+  music: { name: '', duration: 0, offset: 0, arrayBuffer: null, peaks: null, loaded: false, url: '' },
+  demoUrl: null, demoLabel: '',
+  exporting: false, exportCancel: false, exportFinish: null, exportRecorder: null,
+  lastExport: null, resultUrl: ''
+};
+
+/* ═══════════════════════════════════════════════════════════════
+   탭 전환
+   ═══════════════════════════════════════════════════════════════ */
+const VIEWS = { practice: 'viewPractice', guide: 'viewGuide', editor: 'viewEditor' };
+const TABS = { practice: 'tabPractice', guide: 'tabGuide', editor: 'tabEditor' };
+let currentTab = 'practice';
+
+function showTab(tab) {
+  if (!VIEWS[tab]) return;
+  if (P.rec.active && tab !== 'practice') {
+    toast('녹화 중에는 화면을 옮길 수 없어요. 녹화를 먼저 종료해 주세요.');
+    return;
+  }
+  if (tab === currentTab) return;
+  // 떠나기 전 정리
+  if (currentTab === 'practice') {
+    if (!P.rec.active) demoPause();
+  }
+  if (currentTab === 'editor') edPause();
+  currentTab = tab;
+  document.body.dataset.tab = tab === 'editor' ? 'editor' : (tab === 'guide' ? 'guide' : 'practice');
+  Object.keys(VIEWS).forEach(k => {
+    const v = $(VIEWS[k]);
+    const on = k === tab;
+    v.hidden = !on;
+    v.classList.toggle('is-active', on);
+    const t = $(TABS[k]);
+    t.classList.toggle('is-active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  if (tab === 'editor' && E.loaded) {
+    requestAnimationFrame(() => {
+      renderRuler();
+      updateTimelineUI();
+      updateEditorTimeUI();
+      drawMusicWave();
+      updateTimelinePlayhead();
+    });
+  }
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   연습 화면 — 시범 소스
+   ═══════════════════════════════════════════════════════════════ */
+const demoVideo = () => $('demoVideo');
+const selfVideo = () => $('selfVideo');
+
+function setDemoPlaceholder(msg, isError) {
+  const ph = $('demoPlaceholder');
+  ph.hidden = false;
+  ph.classList.toggle('is-error', !!isError);
+  const p = ph.querySelector('p');
+  if (p && msg) p.textContent = msg;
+}
+
+function loadLocalSource(opts) {
+  destroyYt();
+  P.type = opts.type;
+  P.url = opts.url;
+  P.name = opts.name;
+  P.full = opts.full;
+  P.cn = opts.cn;
+  P.demoUrl = opts.url;
+  P.demoLabel = opts.full;
+  P.demoCn = opts.cn;
+  if (opts.preset) P.preset = opts.preset;
+  $('ytHolder').hidden = true;
+  const v = demoVideo();
+  v.hidden = false;
+  resetAb();
+  setDemoPlaceholder('시범 영상을 준비하고 있어요…');
+  v.pause();
+  v.src = opts.url;
+  v.load();
+  v.playbackRate = P.speed;
+  applyDemoMirror();
+  updateSourceUI();
+  updateDemoProgress(0);
+  updatePlayUI();
+  if (P.audio.demoGain) P.audio.demoGain.gain.value = P.demoAudible ? 1 : 0;
+}
+
+function selectPreset(key) {
+  if (!PRESETS[key]) return;
+  const p = PRESETS[key];
+  P.preset = key;
+  loadLocalSource({ type: 'preset', preset: key, url: p.url, name: p.short, full: p.full, cn: p.cn });
+}
+
+function destroyYt() {
+  if (P.yt.player) {
+    try { P.yt.player.destroy(); } catch (e) { /* ignore */ }
+  }
+  P.yt = { id: null, player: null, ready: false, time: 0, duration: 0, state: -1 };
+  const holder = $('ytHolder');
+  holder.hidden = true;
+  holder.innerHTML = '<div id="ytPlayer"></div>';
+}
+
+let ytApiPromise = null;
+function loadYtApi() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (ytApiPromise) return ytApiPromise;
+  ytApiPromise = new Promise((resolve, reject) => {
+    window.onYouTubeIframeAPIReady = () => resolve();
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.async = true;
+    s.onerror = () => reject(new Error('YouTube API 로드 실패'));
+    document.head.appendChild(s);
+    setTimeout(() => reject(new Error('YouTube API 시간 초과')), 12000);
+  }).catch(err => { ytApiPromise = null; throw err; });
+  return ytApiPromise;
+}
+
+async function loadYouTube(id) {
+  P.type = 'youtube';
+  P.yt.id = id;
+  P.yt.ready = false; P.yt.state = -1; P.yt.time = 0; P.yt.duration = 0;
+  P.demoUrl = null; P.demoLabel = 'YouTube · ' + id; P.demoCn = 'YouTube';
+  P.name = 'YouTube'; P.full = '유튜브 영상 · ' + id; P.cn = 'YouTube';
+  const v = demoVideo();
+  v.pause();
+  v.removeAttribute('src');
+  v.load();
+  v.hidden = true;
+  $('ytHolder').hidden = false;
+  $('ytHolder').innerHTML = '<div id="ytPlayer"></div>';
+  setDemoPlaceholder('유튜브 플레이어를 불러오고 있어요…');
+  resetAb();
+  updateSourceUI();
+  updateDemoProgress(0);
+  updatePlayUI();
+  try {
+    await loadYtApi();
+  } catch (e) {
+    setDemoPlaceholder('유튜브 플레이어를 불러오지 못했어요. 네트워크 연결을 확인해 주세요.', true);
+    return;
+  }
+  if (P.type !== 'youtube' || P.yt.id !== id) return; // 그 사이 다른 소스로 바뀜
+  const origin = (location.origin && location.origin !== 'null') ? location.origin : undefined;
+  try {
+    P.yt.player = new window.YT.Player('ytPlayer', {
+      width: '100%', height: '100%', videoId: id,
+      playerVars: { autoplay: 0, playsinline: 1, rel: 0, modestbranding: 1, controls: 1, fs: 0, enablejsapi: 1, origin },
+      events: {
+        onReady: () => {
+          P.yt.ready = true;
+          $('demoPlaceholder').hidden = true;
+          $('demoPlaceholder').classList.remove('is-error');
+          try { P.yt.duration = P.yt.player.getDuration() || 0; } catch (e) { /* ignore */ }
+          applyDemoMirror();
+          updatePlayUI();
+        },
+        onStateChange: ev => {
+          P.yt.state = ev.data;
+          if (window.YT && ev.data === window.YT.PlayerState.PLAYING) {
+            try { P.yt.duration = P.yt.player.getDuration() || P.yt.duration; } catch (e) { /* ignore */ }
+          }
+          updatePlayUI();
+        },
+        onError: () => {
+          setDemoPlaceholder('이 유튜브 영상은 재생할 수 없어요. 임베드가 허용된 영상인지 확인하거나 다른 링크를 넣어 보세요.', true);
+        }
+      }
+    });
+  } catch (e) {
+    setDemoPlaceholder('유튜브 플레이어를 시작하지 못했어요.', true);
+  }
+}
+
+/* 유튜브 시간 폴링 (전역 250ms) */
+let ytPollLastPlaying = null;
+setInterval(() => {
+  if (P.type !== 'youtube' || !P.yt.ready || !P.yt.player) return;
+  try {
+    const t = P.yt.player.getCurrentTime() || 0;
+    const dur = P.yt.player.getDuration() || P.yt.duration;
+    const st = P.yt.player.getPlayerState();
+    P.yt.time = t; P.yt.duration = dur; P.yt.state = st;
+    updateDemoProgress(t);
+    checkAbLoop(t);
+    if (ytPollLastPlaying !== (st === 1)) { ytPollLastPlaying = st === 1; updatePlayUI(); }
+  } catch (e) { /* player not ready */ }
+}, 250);
+
+/* ── 소스 UI ── */
+function updateSourceUI() {
+  const badge = $('modeBadge');
+  badge.className = 'mode-badge';
+  let badgeText = '프리셋';
+  if (P.type === 'preset') {
+    badgeText = P.preset === 'fan' ? '프리셋 · 태극선(부채)' : '프리셋 · 양식 24식';
+  } else if (P.type === 'custom') {
+    badgeText = '내 영상 업로드';
+    badge.classList.add('is-upload');
+  } else if (P.type === 'youtube') {
+    badgeText = '유튜브 모드 · IFrame';
+    badge.classList.add('is-yt');
+  }
+  badge.textContent = badgeText;
+  $('sourceName').textContent = P.type === 'custom' ? P.full : P.full;
+  $('preset24').classList.toggle('is-active', P.type === 'preset' && P.preset === '24');
+  $('presetFan').classList.toggle('is-active', P.type === 'preset' && P.preset === 'fan');
+  $('btnOwnVideo').classList.toggle('is-active', P.type === 'custom');
+  $('btnYtToggle').classList.toggle('is-active', P.type === 'youtube');
+  $('ytNotice').hidden = P.type !== 'youtube';
+  $('customNotice').hidden = P.type !== 'custom';
+  $('demoTagCn').textContent = P.cn;
+  const hint = $('recHint');
+  if (P.type === 'youtube') {
+    hint.textContent = '유튜브 모드예요. 녹화에는 내 카메라 화면만 담기고, 소리는 마이크를 켜서 수음하거나 편집기에서 음악을 입혀 주세요.';
+  } else if (P.type === 'custom') {
+    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 내 영상이 재생되며, 영상 소리까지 함께 담겨요.';
+  } else {
+    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 시범 소리까지 함께 담겨요.';
+  }
+  $('btnYtToggle').setAttribute('aria-expanded', $('ytRow').hidden ? 'false' : 'true');
+}
+
+function applyDemoMirror() {
+  demoVideo().classList.toggle('mirrored', P.mirror);
+  $('ytHolder').classList.toggle('mirrored', P.mirror);
+  $('demoMirrorTag').hidden = !P.mirror;
+  $('btnDemoMirror').setAttribute('aria-pressed', P.mirror ? 'true' : 'false');
+}
+
+/* ── 재생 제어 ── */
+function isYtMode() { return P.type === 'youtube'; }
+function demoDuration() {
+  if (isYtMode()) return P.yt.duration || 0;
+  const d = demoVideo().duration;
+  return isFinite(d) && d > 0 ? d : 0;
+}
+function demoCurrentTime() {
+  if (isYtMode()) return P.yt.time || 0;
+  return demoVideo().currentTime || 0;
+}
+function demoIsPlaying() {
+  if (isYtMode()) return P.yt.state === 1;
+  const v = demoVideo();
+  return !v.paused && !v.ended;
+}
+
+function ensureAudio() {
+  if (P.audio.ctx) {
+    if (P.audio.ctx.state === 'suspended') P.audio.ctx.resume().catch(() => {});
+    return P.audio;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try {
+    const ctx = new AC();
+    const dest = ctx.createMediaStreamDestination();
+    const demoGain = ctx.createGain();
+    demoGain.gain.value = P.demoAudible ? 1 : 0;
+    demoGain.connect(dest);
+    demoGain.connect(ctx.destination);
+    const micGain = ctx.createGain();
+    micGain.gain.value = 1;
+    micGain.connect(dest);
+    let demoSrc = null;
+    try {
+      demoSrc = ctx.createMediaElementSource(demoVideo());
+      demoSrc.connect(demoGain);
+      demoVideo().muted = false;
+    } catch (e) {
+      console.warn('MediaElementSource unavailable — fallback to element audio');
+    }
+    P.audio = { ctx, dest, demoGain, micGain, demoSrc, micSrc: null, micStream: null };
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  } catch (e) {
+    console.warn('AudioContext 초기화 실패', e);
+    return null;
+  }
+  return P.audio;
+}
+
+function beep(freq, dur = 0.12, gainVal = 0.16) {
+  const a = P.audio;
+  if (!a || !a.ctx || a.ctx.state !== 'running') return;
+  try {
+    const o = a.ctx.createOscillator();
+    const g = a.ctx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, a.ctx.currentTime);
+    g.gain.linearRampToValueAtTime(gainVal, a.ctx.currentTime + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, a.ctx.currentTime + dur);
+    o.connect(g); g.connect(a.ctx.destination);
+    o.start(); o.stop(a.ctx.currentTime + dur + 0.02);
+  } catch (e) { /* ignore */ }
+}
+
+let playUiCache = null;
+function updatePlayUI() {
+  const playing = demoIsPlaying();
+  if (playUiCache === playing) return;
+  playUiCache = playing;
+  const btn = $('btnPlay');
+  if (!btn) return;
+  btn.innerHTML = `<svg class="ic"><use href="#i-${playing ? 'pause' : 'play'}"/></svg><span id="btnPlayLabel">${playing ? '일시정지' : '연습 시작'}</span>`;
+}
+
+async function toggleDemoPlay(force) {
+  ensureAudio();
+  if (isYtMode()) {
+    if (!P.yt.player || !P.yt.ready) { toast('유튜브 플레이어를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
+    const want = force !== undefined ? force : !(P.yt.state === 1);
+    try { want ? P.yt.player.playVideo() : P.yt.player.pauseVideo(); } catch (e) { /* ignore */ }
+  } else {
+    const v = demoVideo();
+    const want = force !== undefined ? force : v.paused;
+    if (want) {
+      const dur = demoDuration();
+      if (v.ended || (dur && v.currentTime >= dur - 0.08)) v.currentTime = 0;
+      try { await v.play(); } catch (e) { toast('재생을 시작할 수 없어요. 한 번 더 눌러 주세요.'); }
+    } else {
+      v.pause();
+    }
+  }
+  playUiCache = null;
+  updatePlayUI();
+}
+
+function demoPause() {
+  if (isYtMode()) {
+    try { if (P.yt.player && P.yt.ready) P.yt.player.pauseVideo(); } catch (e) { /* ignore */ }
+  } else {
+    try { demoVideo().pause(); } catch (e) { /* ignore */ }
+  }
+  playUiCache = null;
+  updatePlayUI();
+}
+
+function seekDemo(t) {
+  const dur = demoDuration();
+  t = clamp(t, 0, dur || 0);
+  if (isYtMode()) {
+    P.yt.time = t;
+    try { P.yt.player && P.yt.ready && P.yt.player.seekTo(t, true); } catch (e) { /* ignore */ }
+  } else {
+    try { demoVideo().currentTime = t; } catch (e) { /* ignore */ }
+  }
+  updateDemoProgress(t);
+}
+
+function setDemoSpeed(speed) {
+  P.speed = speed;
+  demoVideo().playbackRate = speed;
+  if (isYtMode() && P.yt.ready) { try { P.yt.player.setPlaybackRate(speed); } catch (e) { /* ignore */ } }
+  $('speedSeg').querySelectorAll('button').forEach(b => b.classList.toggle('is-active', parseFloat(b.dataset.speed) === speed));
+}
+
+/* ── 진행 바 · A-B 반복 ── */
+function updateDemoProgress(t) {
+  const dur = demoDuration();
+  const pct = dur ? clamp(t / dur * 100, 0, 100) : 0;
+  const seek = $('demoSeek');
+  if (seek) {
+    seek.value = String(pct);
+    seek.style.setProperty('--p', pct.toFixed(2) + '%');
+  }
+  const dt = $('demoTime');
+  if (dt) dt.textContent = `${fmtClock(t)} / ${fmtClock(dur)}`;
+  updateAbMarkers();
+}
+
+function updateAbMarkers() {
+  const dur = demoDuration();
+  const { a, b } = P.ab;
+  const mka = $('abMarkA'), mkb = $('abMarkB'), zone = $('abZone');
+  if (a != null && dur) { mka.hidden = false; mka.style.left = (a / dur * 100) + '%'; } else mka.hidden = true;
+  if (b != null && dur) { mkb.hidden = false; mkb.style.left = (b / dur * 100) + '%'; } else mkb.hidden = true;
+  if (a != null && b != null && b > a && dur) {
+    zone.hidden = false;
+    zone.style.left = (a / dur * 100) + '%';
+    zone.style.width = ((b - a) / dur * 100) + '%';
+  } else zone.hidden = true;
+  const info = $('abInfo');
+  if (!info) return;
+  if (a == null && b == null) info.textContent = 'A–B 반복 꺼짐';
+  else if (P.ab.on) info.textContent = `A–B 반복 켜짐 · ${fmtFine(a)} → ${fmtFine(b)}`;
+  else if (a != null && b != null) info.textContent = `A ${fmtFine(a)} → B ${fmtFine(b)} · 반복 대기`;
+  else if (a != null) info.textContent = `A ${fmtFine(a)} 지정됨 · B 지점을 지정하세요`;
+  else info.textContent = `B ${fmtFine(b)} 지정됨 · A 지점을 지정하세요`;
+  const tg = $('btnAbToggle');
+  const can = a != null && b != null && b > a;
+  tg.disabled = !can;
+  tg.textContent = P.ab.on ? '반복 켜짐' : '반복 꺼짐';
+  tg.setAttribute('aria-pressed', P.ab.on ? 'true' : 'false');
+}
+
+function resetAb() {
+  P.ab = { a: null, b: null, on: false };
+  updateAbMarkers();
+}
+
+function setAbPoint(which) {
+  const t = demoCurrentTime();
+  if (which === 'a') {
+    P.ab.a = t;
+    if (P.ab.b != null && P.ab.b <= t + 0.2) P.ab.b = null;
+  } else {
+    if (P.ab.a != null && t <= P.ab.a + 0.2) { toast('B 지점은 A 지점보다 뒤에 지정해 주세요.'); return; }
+    P.ab.b = t;
+  }
+  if (!(P.ab.a != null && P.ab.b != null && P.ab.b > P.ab.a)) P.ab.on = false;
+  updateAbMarkers();
+  updateDemoProgress(t);
+}
+
+function checkAbLoop(t) {
+  const { a, b, on } = P.ab;
+  if (on && a != null && b != null && b > a && t >= b - 0.03) {
+    seekDemo(a);
+  }
+}
+
+/* ── 카메라 ── */
+function syncCamUI() {
+  $('selfPlaceholder').hidden = P.cam.on;
+  $('camState').textContent = P.cam.on ? '켜짐' : '꺼짐';
+  $('camState').classList.toggle('on', P.cam.on);
+  $('btnCamEnable2').disabled = P.cam.on;
+}
+
+async function enableCamera() {
+  if (P.cam.on) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('selfPlaceholder').querySelector('p').innerHTML = '이 브라우저에서는 카메라를 쓸 수 없어요.';
+    syncCamUI();
+    return false;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+    });
+    P.cam.stream = stream;
+    const v = selfVideo();
+    v.srcObject = stream;
+    try { await v.play(); } catch (e) { /* ignore */ }
+    const track = stream.getVideoTracks()[0];
+    if (track) track.addEventListener('ended', () => { P.cam.on = false; syncCamUI(); });
+    P.cam.on = true;
+    syncCamUI();
+    return true;
+  } catch (e) {
+    P.cam.on = false;
+    $('selfPlaceholder').querySelector('p').innerHTML = (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError'))
+      ? '카메라 권한이 필요해요.<br>브라우저 주소창의 카메라 아이콘에서 허용해 주세요.'
+      : '카메라를 켤 수 없어요.<br>다른 앱이 카메라를 쓰고 있지 않은지 확인해 주세요.';
+    syncCamUI();
+    return false;
+  }
+}
+
+/* ── 마이크 ── */
+function syncMicUI() {
+  const btn = $('btnMic');
+  btn.setAttribute('aria-pressed', P.micOn ? 'true' : 'false');
+  $('micLabel').textContent = P.micOn ? '마이크 켜짐' : '마이크 꺼짐';
+}
+
+async function setMic(on) {
+  if (on) {
+    if (P.micOn) return true;
+    const a = ensureAudio();
+    if (!a || !a.dest) { toast('이 브라우저에서는 마이크 믹싱을 지원하지 않아요.'); syncMicUI(); return false; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('마이크를 쓸 수 없는 환경이에요.'); return false; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const src = a.ctx.createMediaStreamSource(stream);
+      src.connect(a.micGain);
+      a.micStream = stream;
+      a.micSrc = src;
+      P.micOn = true;
+      toast('마이크가 켜졌어요. 녹화에 마이크 소리도 함께 담깁니다.');
+    } catch (e) {
+      P.micOn = false;
+      toast('마이크 권한을 얻지 못했어요.');
+    }
+  } else {
+    const a = P.audio;
+    if (a && a.micSrc) { try { a.micSrc.disconnect(); } catch (e) { /* ignore */ } a.micSrc = null; }
+    if (a && a.micStream) { a.micStream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } }); a.micStream = null; }
+    P.micOn = false;
+  }
+  syncMicUI();
+  return P.micOn;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   녹화
+   ═══════════════════════════════════════════════════════════════ */
+function roundRectHelper(g, x, y, w, h, r) {
+  if (typeof g.roundRect === 'function') { g.beginPath(); g.roundRect(x, y, w, h, r); }
+  else roundRectPath(g, x, y, w, h, r);
+}
+
+function drawCover(g, el, x, y, w, h, flip) {
+  const vw = el.videoWidth || el.width || 0;
+  const vh = el.videoHeight || el.height || 0;
+  if (!vw || !vh) return;
+  const s = Math.max(w / vw, h / vh);
+  const dw = vw * s, dh = vh * s;
+  g.save();
+  if (flip) {
+    g.translate(x + w, y);
+    g.scale(-1, 1);
+    g.drawImage(el, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  } else {
+    g.drawImage(el, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  }
+  g.restore();
+}
+
+/* 패널 비율과 영상 비율이 크게 다르면: 흐릿한 배경 채움 + 전체가 보이는 contain */
+function drawFit(g, el, x, y, w, h, flip) {
+  const vw = el.videoWidth || 0;
+  const vh = el.videoHeight || 0;
+  if (!vw || !vh) return;
+  const sC = Math.min(w / vw, h / vh);
+  const sV = Math.max(w / vw, h / vh);
+  const mismatch = sV / sC;
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  if (mismatch > 1.16) {
+    try { g.filter = 'blur(14px) brightness(.5) saturate(.85)'; } catch (e) { /* ignore */ }
+    drawCover(g, el, x, y, w, h, flip);
+    g.filter = 'none';
+    g.fillStyle = 'rgba(8,10,7,.32)';
+    g.fillRect(x, y, w, h);
+    const dw = vw * sC, dh = vh * sC;
+    if (flip) {
+      g.translate(x + w, y); g.scale(-1, 1);
+      g.drawImage(el, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    } else {
+      g.drawImage(el, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    }
+  } else {
+    drawCover(g, el, x, y, w, h, flip);
+  }
+  g.restore();
+}
+
+function drawDemoPanel(g, x, y, w, h) {
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.fillStyle = '#0b0d0a'; g.fillRect(x, y, w, h);
+  const v = demoVideo();
+  if (v.readyState >= 2 && v.videoWidth) {
+    drawFit(g, v, x, y, w, h, P.mirror);
+  } else {
+    g.fillStyle = '#8b8272';
+    g.font = '500 28px "Noto Sans KR", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('시범 영상', x + w / 2, y + h / 2);
+  }
+  g.restore();
+}
+
+function drawSelfPanel(g, x, y, w, h) {
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.fillStyle = '#10140f'; g.fillRect(x, y, w, h);
+  const v = selfVideo();
+  if (P.cam.on && v.readyState >= 2 && v.videoWidth) {
+    drawFit(g, v, x, y, w, h, true);
+  } else {
+    g.fillStyle = '#8b8272';
+    g.font = '500 28px "Noto Sans KR", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('카메라 꺼짐', x + w / 2, y + h / 2);
+  }
+  g.restore();
+}
+
+function drawRecordFrame(g, W, H) {
+  const snap = P.rec.sourceSnapshot || { type: P.type };
+  g.fillStyle = '#0a0c09';
+  g.fillRect(0, 0, W, H);
+  if (snap.type === 'youtube') {
+    drawSelfPanel(g, 0, 0, W, H);
+    return;
+  }
+  const stack = P.split === 'stack';
+  const halfW = stack ? W : W / 2;
+  const halfH = stack ? H / 2 : H;
+  let demoRect, selfRect;
+  if (P.swap) {
+    selfRect = { x: 0, y: 0, w: halfW, h: halfH };
+    demoRect = stack ? { x: 0, y: halfH, w: W, h: halfH } : { x: halfW, y: 0, w: halfW, h: H };
+  } else {
+    demoRect = { x: 0, y: 0, w: halfW, h: halfH };
+    selfRect = stack ? { x: 0, y: halfH, w: W, h: halfH } : { x: halfW, y: 0, w: halfW, h: H };
+  }
+  drawDemoPanel(g, demoRect.x, demoRect.y, demoRect.w, demoRect.h);
+  drawSelfPanel(g, selfRect.x, selfRect.y, selfRect.w, selfRect.h);
+  g.strokeStyle = 'rgba(217,189,130,.6)';
+  g.lineWidth = 4;
+  g.beginPath();
+  if (stack) { g.moveTo(0, H / 2); g.lineTo(W, H / 2); } else { g.moveTo(W / 2, 0); g.lineTo(W / 2, H); }
+  g.stroke();
+}
+
+function lockPractice(locked) {
+  document.querySelectorAll('.source-card .chip, #ownVideoInput, #btnYtAdd, #ytUrlInput, #btnSplitOrient, #btnSwap, #btnDemoMirror, #btnRestart, #speedSeg button, #btnSetA, #btnSetB, #btnAbToggle, #btnAbClear, #btnCamEnable2').forEach(el => { el.disabled = locked; });
+  document.querySelectorAll('.source-card').forEach(el => el.classList.toggle('is-locked', locked));
+}
+
+function syncRecordUI() {
+  const active = P.rec.active;
+  $('btnRecord').hidden = active;
+  $('btnStop').hidden = !active;
+  $('btnRecord').classList.toggle('recording', active);
+  $('recPill').hidden = !active;
+  $('btnGoEditor').hidden = active || !P.recordings.length;
+  $('editorDot').hidden = !P.recordings.length;
+  lockPractice(active);
+}
+
+async function runCountdown() {
+  const cd = $('countdown'), num = $('countNum');
+  cd.hidden = false;
+  for (let n = 3; n >= 1; n--) {
+    num.textContent = String(n);
+    num.style.animation = 'none';
+    void num.offsetWidth;
+    num.style.animation = '';
+    beep(n === 1 ? 880 : 660, 0.12);
+    await new Promise(r => setTimeout(r, 900));
+  }
+  beep(1040, 0.2);
+  cd.hidden = true;
+}
+
+async function onRecordClick() {
+  if (P.rec.active) return;
+  ensureAudio();
+  const ok = await enableCamera();
+  if (!ok) { toast('녹화하려면 카메라 권한이 필요해요.'); return; }
+  if (isYtMode() && !P.micOn) {
+    await setMic(true);
+    if (!P.micOn) toast('마이크 없이 녹화돼요. 유튜브 소리는 편집기에서 음악으로 입힐 수 있어요.', 3600);
+  }
+  demoPause();
+  if (P.countdown) await runCountdown();
+  startRecording();
+}
+
+function startRecording() {
+  if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
+    toast('이 브라우저는 화면 녹화를 지원하지 않아요. 최신 Chrome · Safari를 써 주세요.', 3600);
+    return;
+  }
+  const isYt = isYtMode();
+  const side = P.split === 'side' && !isYt;
+  let W = side ? 1280 : 720;
+  let H = side ? 720 : 1280;
+  if (isYt) {
+    const sv = selfVideo();
+    if (sv.videoWidth && sv.videoHeight && sv.videoWidth > sv.videoHeight) { W = 1280; H = 720; }
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext('2d');
+  P.rec.canvas = canvas;
+  P.rec.W = W; P.rec.H = H;
+
+  let canvasStream;
+  try { canvasStream = canvas.captureStream(30); }
+  catch (e) { toast('이 브라우저는 화면 녹화를 지원하지 않아요.'); return; }
+  const tracks = [...canvasStream.getVideoTracks()];
+  if (P.audio.dest) tracks.push(...P.audio.dest.stream.getAudioTracks());
+  if (!P.audio.dest && !isYt && typeof demoVideo().captureStream === 'function') {
+    try {
+      const cs = demoVideo().captureStream();
+      if (cs.getAudioTracks().length) tracks.push(...cs.getAudioTracks());
+    } catch (e) { /* ignore */ }
+  }
+  const stream = new MediaStream(tracks);
+  const { mime, ext } = pickRecorderMime();
+  let rec;
+  try {
+    const opts = { videoBitsPerSecond: 4500000, audioBitsPerSecond: 128000 };
+    if (mime) opts.mimeType = mime;
+    rec = new MediaRecorder(stream, opts);
+  } catch (e) {
+    toast('녹화를 시작할 수 없어요: ' + (e && e.message ? e.message : e));
+    return;
+  }
+  P.rec.recorder = rec;
+  P.rec.chunks = [];
+  P.rec.mime = rec.mimeType || mime || '';
+  P.rec.ext = extFromMime(P.rec.mime) || ext;
+  P.rec.sourceSnapshot = { demoUrl: P.demoUrl, demoLabel: P.demoLabel, cn: P.cn, type: P.type };
+  rec.ondataavailable = e => { if (e.data && e.data.size) P.rec.chunks.push(e.data); };
+  rec.onstop = () => finalizeRecording();
+  rec.onerror = e => { console.warn('recorder error', e); toast('녹화 중 오류가 생겼어요.'); };
+
+  P.rec.active = true;
+  P.rec.startTs = performance.now();
+  rec.start(250);
+
+  const draw = () => {
+    if (!P.rec.active) return;
+    try { drawRecordFrame(g, P.rec.W, P.rec.H); } catch (e) { /* ignore */ }
+    P.rec.drawId = requestAnimationFrame(draw);
+  };
+  P.rec.drawId = requestAnimationFrame(draw);
+
+  $('recTime').textContent = '00:00';
+  P.rec.timer = setInterval(() => {
+    const s = (performance.now() - P.rec.startTs) / 1000;
+    $('recTime').textContent = pad2(Math.floor(s / 60)) + ':' + pad2(Math.floor(s % 60));
+  }, 250);
+  syncRecordUI();
+  toggleDemoPlay(true);
+}
+
+function stopRecording() {
+  if (!P.rec.active) return;
+  const rec = P.rec.recorder;
+  demoPause();
+  if (rec && rec.state !== 'inactive') {
+    try { rec.stop(); } catch (e) { finalizeRecording(); }
+  } else {
+    finalizeRecording();
+  }
+}
+
+function finalizeRecording() {
+  if (!P.rec.active) return;
+  P.rec.active = false;
+  clearInterval(P.rec.timer);
+  cancelAnimationFrame(P.rec.drawId);
+  const elapsed = Math.max(0.5, (performance.now() - P.rec.startTs) / 1000);
+  syncRecordUI();
+  const blob = new Blob(P.rec.chunks, { type: P.rec.mime || 'video/webm' });
+  if (!blob.size) { toast('녹화된 영상이 비어 있어요.'); return; }
+  const ext = P.rec.ext || extFromMime(P.rec.mime) || 'webm';
+  const name = `태극권_연습_${todayStamp()}.${ext}`;
+  const item = {
+    blob, name, ext, mime: P.rec.mime, duration: elapsed,
+    createdAt: new Date(), label: P.rec.sourceSnapshot ? P.rec.sourceSnapshot.cn : P.cn,
+    snapshot: P.rec.sourceSnapshot, url: URL.createObjectURL(blob)
+  };
+  P.recordings.unshift(item);
+  syncRecordUI();
+  openEditorWithRecording(item);
+  showTab('editor');
+  toast('녹화 완료! 편집 스튜디오에서 다듬어 보세요.');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   편집 스튜디오
+   ═══════════════════════════════════════════════════════════════ */
+const edVideo = () => $('edVideo');
+const edDemo = () => $('edDemo');
+const edRecAudio = () => $('edRecAudio');
+const edMusic = () => $('edMusic');
+
+function waitLoadedMetadata(el, timeout = 10000) {
+  if (el.readyState >= 1 && isFinite(el.duration)) return Promise.resolve();
+  return waitEvent(el, 'loadedmetadata', timeout).catch(() => null);
+}
+
+async function resolveDuration(video, known) {
+  if (isFinite(video.duration) && video.duration > 0) return video.duration;
+  const fixed = await new Promise(res => {
+    let settled = false;
+    const done = v => { if (settled) return; settled = true; video.removeEventListener('durationchange', onEv); video.removeEventListener('seeked', onEv); res(v); };
+    const onEv = () => { if (isFinite(video.duration) && video.duration > 0) done(video.duration); };
+    video.addEventListener('durationchange', onEv);
+    video.addEventListener('seeked', onEv);
+    try { video.currentTime = 1e7; } catch (e) { done(0); }
+    setTimeout(() => done(isFinite(video.duration) && video.duration > 0 ? video.duration : 0), 1500);
+  });
+  if (fixed > 0) { try { video.currentTime = 0; } catch (e) { /* ignore */ } return fixed; }
+  if (known > 0) return known;
+  return (isFinite(video.duration) && video.duration > 0) ? video.duration : 0;
+}
+
+function resetMusic() {
+  if (E.music.url) { try { URL.revokeObjectURL(E.music.url); } catch (e) { /* ignore */ } }
+  const m = edMusic();
+  m.pause();
+  m.removeAttribute('src');
+  try { m.load(); } catch (e) { /* ignore */ }
+  E.music = { name: '', duration: 0, offset: 0, arrayBuffer: null, peaks: null, loaded: false, url: '' };
+}
+
+async function loadEditorVideo(opts) {
+  // 기존 상태 정리
+  edPause();
+  resetMusic();
+  if (E.url && E.url !== opts.url) { try { URL.revokeObjectURL(E.url); } catch (e) { /* ignore */ } }
+  E.loaded = false;
+  E.url = opts.url;
+  E.blob = opts.blob || null;
+  E.name = opts.name || '영상';
+  E.ext = opts.ext || '';
+  E.mime = opts.mime || '';
+  E.isRecorded = !!opts.isRecorded;
+  E.knownDuration = opts.duration || 0;
+  E.trimStart = 0; E.trimEnd = 0; E.playhead = 0; E.speed = 1; E.flip = false; E.compare = false; E.playing = false;
+  E.audioMode = 'rec';
+  E.baseVolume = 1; E.musicVolume = 0.8;
+  if (opts.snapshot) {
+    E.demoUrl = opts.snapshot.demoUrl || null;
+    E.demoLabel = opts.snapshot.demoLabel || '';
+  } else {
+    E.demoUrl = P.demoUrl || null;
+    E.demoLabel = P.demoLabel || '';
+  }
+
+  const v = edVideo();
+  v.muted = true;
+  v.playbackRate = 1;
+  v.classList.remove('flipped');
+  v.src = E.url;
+  try { v.load(); } catch (e) { /* ignore */ }
+  const ra = edRecAudio();
+  ra.src = E.url;
+  try { ra.load(); } catch (e) { /* ignore */ }
+  edDemo().pause();
+  if (!E.demoUrl) { edDemo().removeAttribute('src'); }
+  else if (edDemo().src !== new URL(E.demoUrl, location.href).href && edDemo().getAttribute('src') !== E.demoUrl) { edDemo().src = E.demoUrl; try { edDemo().load(); } catch (e) { /* ignore */ } }
+
+  $('edEmpty').hidden = true;
+  $('edStudio').hidden = false;
+  $('edSourceBadge').textContent = E.isRecorded ? '녹화 영상' : '불러온 영상';
+  $('edFileName').textContent = E.name;
+
+  await waitLoadedMetadata(v, 10000);
+  v.muted = true;
+  const dur = await resolveDuration(v, E.knownDuration);
+  E.duration = Math.max(0.2, dur || 0.2);
+  E.width = v.videoWidth || 720;
+  E.height = v.videoHeight || 1280;
+  E.trimStart = 0;
+  E.trimEnd = E.duration;
+  E.playhead = 0;
+  v.currentTime = 0;
+  E.loaded = true;
+
+  // UI 초기화
+  $('edCompare').hidden = true;
+  $('edCompareEmpty').hidden = true;
+  $('edCompareToggle').setAttribute('aria-pressed', 'false');
+  $('edFlipToggle').setAttribute('aria-pressed', 'false');
+  $('edSpeedSeg').querySelectorAll('button').forEach(b => b.classList.toggle('is-active', parseFloat(b.dataset.speed) === 1));
+  $('edOffset').min = '0';
+  $('edOffset').max = String(Math.max(1, Math.floor(E.duration)));
+  $('edOffset').value = '0';
+  $('edBaseVol').value = '100';
+  $('edMusicVol').value = '80';
+  $('exportResultVideo').removeAttribute('src');
+
+  renderRuler();
+  syncAudioUI();
+  updateTimelineUI();
+  updateEditorTimeUI();
+  updateEditorPlayUI();
+  updateTimelinePlayhead();
+  generateThumbs(E.url, E.duration);
+  updateEditorMeta();
+}
+
+function openEditorWithRecording(item) {
+  loadEditorVideo({
+    url: item.url, blob: item.blob, name: item.name, ext: item.ext, mime: item.mime,
+    duration: item.duration, isRecorded: true, snapshot: item.snapshot
+  });
+}
+
+function openEditorWithFile(file) {
+  if (!file) return;
+  if (file.type && !file.type.startsWith('video/') && !/\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name)) {
+    toast('영상 파일(MP4 · MOV · WebM)을 선택해 주세요.');
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const ext = (file.name.split('.').pop() || 'mp4').toLowerCase();
+  showTab('editor');
+  loadEditorVideo({ url, blob: file, name: file.name, ext, mime: file.type, duration: 0, isRecorded: false, snapshot: null })
+    .then(() => toast('영상을 불러왔어요. 이제 자르고 음악을 입혀 보세요.'))
+    .catch(() => toast('영상을 열지 못했어요. 다른 파일을 선택해 주세요.'));
+}
+
+/* ── 썸네일 ── */
+function seekAndCapture(video, t) {
+  return new Promise(res => {
+    let done = false;
+    const finish = val => { if (done) return; done = true; video.removeEventListener('seeked', onSeek); res(val); };
+    const onSeek = () => {
+      if (done) return;
+      try {
+        const cw = 160;
+        const ch = Math.max(36, Math.round(cw * (video.videoHeight || 9) / (video.videoWidth || 16)));
+        const c = document.createElement('canvas');
+        c.width = cw; c.height = ch;
+        c.getContext('2d').drawImage(video, 0, 0, cw, ch);
+        finish(c.toDataURL('image/jpeg', 0.62));
+      } catch (e) { finish(null); }
+    };
+    video.addEventListener('seeked', onSeek);
+    try { video.currentTime = Math.max(0.02, t); } catch (e) { finish(null); return; }
+    setTimeout(() => finish(null), 1600);
+  });
+}
+
+async function generateThumbs(url, duration) {
+  $('tlThumbs').innerHTML = '';
+  $('tlFilm').innerHTML = '';
+  const tmp = document.createElement('video');
+  tmp.muted = true; tmp.playsInline = true; tmp.preload = 'auto'; tmp.src = url;
+  try { await waitEvent(tmp, 'loadedmetadata', 6000); } catch (e) { /* ignore */ }
+  const dur = (isFinite(tmp.duration) && tmp.duration > 0) ? tmp.duration : duration;
+  if (!dur) { tmp.removeAttribute('src'); tmp.load(); return; }
+  const n = clamp(Math.ceil(dur / 2.5), 6, 14);
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    if (E.url !== url) break; // 다른 영상으로 바뀜
+    const t = dur * (i + 0.5) / n;
+    const u = await seekAndCapture(tmp, t);
+    if (u) list.push(u);
+  }
+  tmp.removeAttribute('src');
+  try { tmp.load(); } catch (e) { /* ignore */ }
+  if (E.url !== url) return;
+  const html = list.map(u => `<img src="${u}" alt="">`).join('');
+  $('tlFilm').innerHTML = html;
+  $('tlThumbs').innerHTML = html;
+}
+
+/* ── 미리보기 재생 ── */
+function updateEditorPlayUI() {
+  const btn = $('edPlay');
+  if (!btn) return;
+  btn.innerHTML = `<svg class="ic"><use href="#i-${E.playing ? 'pause' : 'play'}"/></svg>`;
+  btn.setAttribute('aria-label', E.playing ? '일시정지' : '재생');
+}
+
+function updateEditorTimeUI() {
+  if (!E.loaded) return;
+  $('edTime').textContent = `${fmtFine(E.playhead)} / ${fmtFine(E.duration)}`;
+  $('tlTrimInfo').textContent = `${fmtFine(E.trimStart)} – ${fmtFine(E.trimEnd)} · 길이 ${fmtFine(E.trimEnd - E.trimStart)}`;
+  updateEditorMeta();
+}
+
+function updateEditorMeta() {
+  const outLen = (E.trimEnd - E.trimStart) / (E.speed || 1);
+  $('edExportMeta').textContent = `길이 ${fmtFine(outLen)} · ${E.speed}x · 반전 ${E.flip ? '켜짐' : '꺼짐'}`;
+}
+
+function edStartCompareAudio(t) {
+  if (!E.demoUrl) return;
+  const dm = edDemo();
+  if (!dm.getAttribute('src')) { dm.src = E.demoUrl; try { dm.load(); } catch (e) { /* ignore */ } }
+  const dd = isFinite(dm.duration) ? dm.duration : 0;
+  if (dd && t >= dd - 0.05) { dm.pause(); return; }
+  try { dm.currentTime = dd ? Math.min(t, dd - 0.02) : t; } catch (e) { /* ignore */ }
+  dm.muted = (E.audioMode !== 'demo');
+  dm.volume = clamp(E.baseVolume, 0, 1);
+  dm.playbackRate = E.speed;
+  dm.play().catch(() => {});
+}
+
+function syncMonitorsQuiet(t) {
+  try { edRecAudio().currentTime = clamp(t, 0, Math.max(0, E.duration - 0.05)); } catch (e) { /* ignore */ }
+  if (E.compare || E.audioMode === 'demo') {
+    const dm = edDemo();
+    if (dm.getAttribute('src')) {
+      const dd = isFinite(dm.duration) ? dm.duration : 0;
+      try { dm.currentTime = dd ? clamp(t, 0, dd - 0.02) : t; } catch (e) { /* ignore */ }
+      dm.muted = (E.audioMode !== 'demo');
+    }
+  }
+  if (E.audioMode === 'music' && E.music.loaded) {
+    const st = E.trimStart + E.music.offset;
+    try { edMusic().currentTime = t >= st ? ((t - st) % E.music.duration) : 0; } catch (e) { /* ignore */ }
+  }
+}
+
+function edStartPlay() {
+  if (!E.loaded) return;
+  if (E.playhead >= E.trimEnd - 0.04 || E.playhead < E.trimStart - 0.02) E.playhead = E.trimStart;
+  E.playing = true;
+  const v = edVideo();
+  v.playbackRate = E.speed;
+  v.currentTime = E.playhead;
+  v.play().catch(() => {});
+  const ra = edRecAudio();
+  if (E.audioMode === 'rec' || E.audioMode === 'music') {
+    try { ra.currentTime = E.playhead; } catch (e) { /* ignore */ }
+    ra.playbackRate = E.speed;
+    ra.volume = clamp(E.baseVolume, 0, 1);
+    ra.play().catch(() => {});
+  } else {
+    ra.pause();
+  }
+  if (E.audioMode === 'music' && E.music.loaded) {
+    const mu = edMusic();
+    const st = E.trimStart + E.music.offset;
+    mu.volume = clamp(E.musicVolume, 0, 1);
+    mu.playbackRate = E.speed;
+    if (E.playhead >= st) {
+      try { mu.currentTime = (E.playhead - st) % E.music.duration; } catch (e) { /* ignore */ }
+      mu.play().catch(() => {});
+    }
+  } else {
+    edMusic().pause();
+  }
+  if (E.compare || E.audioMode === 'demo') {
+    edStartCompareAudio(E.playhead);
+  } else {
+    edDemo().pause();
+  }
+  updateEditorPlayUI();
+  cancelAnimationFrame(E.rafId);
+  E.rafId = requestAnimationFrame(tickPreview);
+}
+
+function tickPreview() {
+  if (!E.playing) return;
+  const v = edVideo();
+  let t = v.currentTime;
+  if (t >= E.trimEnd - 0.02 || v.ended) {
+    // 트림 구간 반복 미리보기
+    try { v.currentTime = E.trimStart; } catch (e) { /* ignore */ }
+    E.playhead = E.trimStart;
+    resyncMonitors(E.trimStart);
+    t = E.trimStart;
+  } else {
+    E.playhead = t;
+  }
+  // 비교용 데모 (오디오 모드가 demo면 이미 소리 담당)
+  if (E.compare && E.audioMode !== 'demo' && E.demoUrl) {
+    const dm = edDemo();
+    const dd = isFinite(dm.duration) ? dm.duration : 0;
+    if (dd && t >= dd - 0.05) { if (!dm.paused) dm.pause(); }
+    else if (dm.getAttribute('src')) {
+      dm.muted = true;
+      const target = dd ? Math.min(t, dd - 0.02) : t;
+      if (Math.abs(dm.currentTime - target) > 0.3) { try { dm.currentTime = target; } catch (e) { /* ignore */ } }
+      if (dm.paused) dm.play().catch(() => {});
+    }
+  }
+  // 음악 늦게 시작하는 경우
+  if (E.audioMode === 'music' && E.music.loaded) {
+    const mu = edMusic();
+    const st = E.trimStart + E.music.offset;
+    if (t >= st && mu.paused) {
+      try { mu.currentTime = (t - st) % E.music.duration; } catch (e) { /* ignore */ }
+      mu.play().catch(() => {});
+    }
+  }
+  updateEditorTimeUI();
+  updateTimelinePlayhead();
+  E.rafId = requestAnimationFrame(tickPreview);
+}
+
+function resyncMonitors(t) {
+  const ra = edRecAudio();
+  try { ra.currentTime = clamp(t, 0, Math.max(0, E.duration - 0.05)); } catch (e) { /* ignore */ }
+  if (E.playing && (E.audioMode === 'rec' || E.audioMode === 'music') && ra.paused) ra.play().catch(() => {});
+  if (E.audioMode === 'music' && E.music.loaded) {
+    const mu = edMusic();
+    const st = E.trimStart + E.music.offset;
+    if (t >= st) {
+      try { mu.currentTime = ((t - st) % E.music.duration); } catch (e) { /* ignore */ }
+      if (E.playing && mu.paused) mu.play().catch(() => {});
+    } else {
+      mu.pause();
+      try { mu.currentTime = 0; } catch (e) { /* ignore */ }
+    }
+  }
+  if (E.compare || E.audioMode === 'demo') {
+    const dm = edDemo();
+    const dd = isFinite(dm.duration) ? dm.duration : 0;
+    if (dd && t >= dd - 0.05) dm.pause();
+    else if (dm.getAttribute('src')) {
+      try { dm.currentTime = dd ? Math.min(t, dd - 0.02) : t; } catch (e) { /* ignore */ }
+      dm.muted = (E.audioMode !== 'demo');
+      if (E.playing && dm.paused) dm.play().catch(() => {});
+    }
+  }
+}
+
+function edPause() {
+  if (!E.playing && E.rafId) { cancelAnimationFrame(E.rafId); E.rafId = 0; }
+  E.playing = false;
+  cancelAnimationFrame(E.rafId);
+  E.rafId = 0;
+  try { edVideo().pause(); } catch (e) { /* ignore */ }
+  try { edRecAudio().pause(); } catch (e) { /* ignore */ }
+  try { edMusic().pause(); } catch (e) { /* ignore */ }
+  try { edDemo().pause(); } catch (e) { /* ignore */ }
+  updateEditorPlayUI();
+}
+
+function edPlayToggle(force) {
+  if (!E.loaded) return;
+  const want = force !== undefined ? force : !E.playing;
+  if (want) edStartPlay(); else edPause();
+}
+
+function edSeekTo(t) {
+  if (!E.loaded) return;
+  edPause();
+  E.playhead = clamp(t, 0, E.duration);
+  try { edVideo().currentTime = E.playhead; } catch (e) { /* ignore */ }
+  syncMonitorsQuiet(E.playhead);
+  updateEditorTimeUI();
+  updateTimelineUI();
+}
+
+/* ── 타임라인 ── */
+function renderRuler() {
+  const ruler = $('tlRuler');
+  ruler.innerHTML = '';
+  if (!E.loaded || !E.duration) return;
+  const dur = E.duration;
+  const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+  let step = steps[steps.length - 1];
+  for (const s of steps) { if (dur / s <= 9) { step = s; break; } }
+  const minor = step >= 2 ? step / 2 : step;
+  for (let t = 0; t <= dur + 0.001; t += minor) {
+    const isMajor = step >= 2 ? (Math.round(t / minor) % 2 === 0) : true;
+    const tick = document.createElement('div');
+    tick.className = 'tl-tick' + (isMajor ? ' major' : '');
+    tick.style.left = (t / dur * 100) + '%';
+    if (isMajor) {
+      const sp = document.createElement('span');
+      sp.textContent = step < 1 ? t.toFixed(1) + 's' : fmtClock(t);
+      tick.appendChild(sp);
+    }
+    ruler.appendChild(tick);
+  }
+}
+
+function updateTimelineUI() {
+  if (!E.loaded) return;
+  const dur = E.duration || 1;
+  const l = clamp(E.trimStart / dur * 100, 0, 100);
+  const r = clamp(E.trimEnd / dur * 100, 0, 100);
+  $('tlSelection').style.left = l + '%';
+  $('tlSelection').style.width = Math.max(0.5, r - l) + '%';
+  $('tlDimL').style.width = l + '%';
+  $('tlDimR').style.width = Math.max(0, 100 - r) + '%';
+  const base = $('tlBaseAudio');
+  base.style.left = l + '%';
+  base.style.width = Math.max(0.5, r - l) + '%';
+  base.classList.toggle('is-gold', E.audioMode === 'music');
+  $('tlBaseLabel').textContent = E.audioMode === 'demo' ? '시범 영상 소리' : '녹음된 원음';
+  const mus = $('tlMusic');
+  if (E.music.loaded) {
+    const st = clamp((E.trimStart + E.music.offset) / dur, 0, 0.999);
+    const w = clamp(E.music.duration / dur * 100, 6, 100 - st * 100);
+    mus.hidden = false;
+    mus.style.left = (st * 100) + '%';
+    mus.style.width = w + '%';
+    $('tlMusicName').textContent = '↻ ' + E.music.name;
+  } else {
+    mus.hidden = true;
+  }
+  updateTimelinePlayhead();
+}
+
+function updateTimelinePlayhead() {
+  if (!E.loaded) return;
+  const lane = $('tlVideoLane');
+  const ph = $('tlPlayhead');
+  if (!lane || !ph) return;
+  const ratio = clamp(E.duration ? E.playhead / E.duration : 0, 0, 1);
+  ph.style.left = (lane.offsetLeft + lane.offsetWidth * ratio) + 'px';
+}
+
+/* ── 음악 ── */
+function setMusicLoading(on) {
+  $('edMusicFile').textContent = on ? '음악을 읽는 중…' : ($('edMusicFile').textContent || '선택된 음악 없음');
+}
+
+function computePeaks(audioBuffer, bins) {
+  const chs = [];
+  for (let c = 0; c < audioBuffer.numberOfChannels; c++) chs.push(audioBuffer.getChannelData(c));
+  const len = audioBuffer.length;
+  const binSize = Math.max(1, Math.floor(len / bins));
+  const peaks = new Array(bins).fill(0);
+  for (let i = 0; i < bins; i++) {
+    const start = i * binSize;
+    const end = Math.min(len, start + binSize);
+    let max = 0;
+    const stride = Math.max(1, Math.floor((end - start) / 256));
+    for (let c = 0; c < chs.length; c++) {
+      const d = chs[c];
+      for (let j = start; j < end; j += stride) {
+        const v = Math.abs(d[j]);
+        if (v > max) max = v;
+      }
+    }
+    peaks[i] = max;
+  }
+  const top = Math.max(0.02, ...peaks);
+  return peaks.map(p => Math.min(1, Math.pow(p / top, 0.8)));
+}
+
+function drawMusicWave() {
+  const c = $('tlMusicWave');
+  if (!c) return;
+  const w = c.clientWidth || 0, h = c.clientHeight || 0;
+  if (!w || !h) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const peaks = E.music.peaks;
+  if (!peaks || !peaks.length) {
+    g.fillStyle = 'rgba(255,231,176,.75)';
+    g.font = '600 11px "Noto Sans KR", sans-serif';
+    g.textBaseline = 'middle';
+    g.fillText('♪', 8, h / 2);
+    return;
+  }
+  g.fillStyle = 'rgba(255,231,176,.85)';
+  const n = peaks.length;
+  const bw = w / n;
+  for (let i = 0; i < n; i++) {
+    const bh = Math.max(2, peaks[i] * h * 0.78);
+    g.fillRect(i * bw, (h - bh) / 2, Math.max(1, bw * 0.6), bh);
+  }
+}
+
+async function onMusicFile(file) {
+  if (!file) return;
+  $('edMusicFile').textContent = '음악을 읽는 중…';
+  try {
+    const buf = await file.arrayBuffer();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const actx = new AC();
+    const ab = await actx.decodeAudioData(buf.slice(0));
+    const peaks = computePeaks(ab, 220);
+    actx.close().catch(() => {});
+    if (E.music.url) { try { URL.revokeObjectURL(E.music.url); } catch (e) { /* ignore */ } }
+    const url = URL.createObjectURL(file);
+    const mu = edMusic();
+    mu.src = url;
+    mu.loop = true;
+    mu.preload = 'auto';
+    try { mu.load(); } catch (e) { /* ignore */ }
+    E.music = { name: file.name, duration: ab.duration || 0, offset: 0, arrayBuffer: buf, peaks, loaded: true, url };
+    E.audioMode = 'music';
+    E.music.offset = 0;
+    syncAudioUI();
+    updateTimelineUI();
+    updateEditorMeta();
+    requestAnimationFrame(drawMusicWave);
+    toast(`음악을 불러왔어요 — ${file.name}`);
+  } catch (e) {
+    console.warn('music decode failed', e);
+    $('edMusicFile').textContent = E.music.loaded ? E.music.name : '선택된 음악 없음';
+    toast('이 오디오 파일은 읽을 수 없어요. MP3 · M4A · WAV 파일을 선택해 주세요.');
+  }
+}
+
+function syncAudioUI() {
+  $('audDemo').checked = E.audioMode === 'demo';
+  $('audRec').checked = E.audioMode === 'rec';
+  $('audMusic').checked = E.audioMode === 'music';
+  $('audDemo').disabled = !E.demoUrl;
+  if (E.audioMode === 'demo' && !E.demoUrl) E.audioMode = 'rec';
+  const note = $('edAudioNote');
+  if (!E.demoUrl) {
+    note.hidden = false;
+    note.textContent = '유튜브 시범 영상은 브라우저 보안 정책상 소리를 가져올 수 없어요. 녹음된 원음에 내 음악을 입혀 보세요.';
+  } else if (E.audioMode === 'music' && !E.music.loaded) {
+    note.hidden = false;
+    note.textContent = '음악 파일(MP3 · M4A · WAV)을 선택하면 타임라인에 올라갑니다.';
+  } else {
+    note.hidden = true;
+  }
+  const box = $('edMusicBox');
+  box.classList.toggle('dim', E.audioMode !== 'music');
+  $('edMusicFile').textContent = E.music.loaded ? `${E.music.name} · ${fmtClock(E.music.duration)}` : '선택된 음악 없음';
+  $('edOffset').max = String(Math.max(1, Math.floor(E.duration || 1)));
+  $('edOffset').value = String(clamp(E.music.offset, 0, Number($('edOffset').max)));
+  $('edOffsetVal').textContent = (E.music.offset || 0).toFixed(1) + '초';
+  $('edMusicVol').value = String(Math.round(E.musicVolume * 100));
+  $('edMusicVolVal').textContent = Math.round(E.musicVolume * 100) + '%';
+  $('edBaseVol').value = String(Math.round(E.baseVolume * 100));
+  $('edBaseVolVal').textContent = Math.round(E.baseVolume * 100) + '%';
+}
+
+function setAudioMode(mode) {
+  if (!E.loaded) return;
+  if (mode === 'demo' && !E.demoUrl) { toast('유튜브 모드에서는 시범 소리를 가져올 수 없어요.'); syncAudioUI(); return; }
+  E.audioMode = mode;
+  edPause();
+  syncAudioUI();
+  updateTimelineUI();
+  if (mode === 'demo' && E.demoUrl) {
+    const dm = edDemo();
+    if (!dm.getAttribute('src')) { dm.src = E.demoUrl; try { dm.load(); } catch (e) { /* ignore */ } }
+  }
+  if (mode === 'music' && !E.music.loaded) toast('음악 파일을 선택해 주세요.');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   내보내기 (Canvas + Web Audio + MediaRecorder)
+   ═══════════════════════════════════════════════════════════════ */
+function showExportModal(mode) {
+  $('exportModal').hidden = false;
+  $('exportProgressPane').hidden = mode !== 'progress';
+  $('exportResultPane').hidden = mode !== 'result';
+  if (mode === 'result') { $('exportResultVideo').currentTime = 0; }
+  else { $('exportResultVideo').pause(); }
+}
+
+function hideExportModal() {
+  $('exportModal').hidden = true;
+  try { $('exportResultVideo').pause(); } catch (e) { /* ignore */ }
+}
+
+function updateExportProgress(elapsed, total) {
+  const p = total ? clamp(elapsed / total, 0, 1) : 0;
+  $('exportPct').textContent = Math.round(p * 100) + '%';
+  $('exportRingFg').style.strokeDashoffset = String(188.5 * (1 - p));
+  $('exportBarFill').style.width = (p * 100).toFixed(1) + '%';
+  $('exportElapsed').textContent = fmtClock(elapsed);
+  $('exportTotal').textContent = fmtClock(total);
+}
+
+async function startExport() {
+  if (!E.loaded || E.exporting) return;
+  if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
+    toast('이 브라우저는 영상 내보내기를 지원하지 않아요. 최신 Chrome · Safari를 써 주세요.');
+    return;
+  }
+  const srcStart = E.trimStart, srcEnd = E.trimEnd, speed = E.speed || 1;
+  const srcLen = srcEnd - srcStart;
+  if (srcLen < 0.4) { toast('내보내려면 구간이 너무 짧아요. 조금 더 길게 잡아 주세요.'); return; }
+  if (E.audioMode === 'demo' && !E.demoUrl) { toast('시범 소리를 가져올 수 없어요. 다른 오디오를 선택해 주세요.'); return; }
+  if (E.audioMode === 'music' && !E.music.loaded) { toast('음악 파일을 먼저 선택해 주세요.'); return; }
+
+  edPause();
+  E.exporting = true;
+  E.exportCancel = false;
+  E.exportFinish = null;
+  showExportModal('progress');
+  updateExportProgress(0, srcLen / speed);
+  $('exportSub').textContent = '타임라인을 차분히 렌더링하고 있어요. 화면을 유지해 주세요.';
+
+  const outDur = srcLen / speed;
+  const vw = E.width || edVideo().videoWidth || 720;
+  const vh = E.height || edVideo().videoHeight || 1280;
+  const sc = Math.min(1, 1280 / Math.max(vw, vh));
+  const W = Math.max(2, Math.round(vw * sc / 2) * 2);
+  const H = Math.max(2, Math.round(vh * sc / 2) * 2);
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext('2d');
+
+  let xctx = null, dest = null, monitor = null, baseGain = null, musicGainNode = null;
+  let exDemo = null, exAudio = null, musicNode = null;
+  const extras = [];
+  let stoppedFlag = false;
+
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    xctx = new AC();
+    if (xctx.state === 'suspended') await xctx.resume().catch(() => {});
+    dest = xctx.createMediaStreamDestination();
+    monitor = xctx.createGain();
+    monitor.gain.value = 0.85;
+    monitor.connect(xctx.destination);
+    baseGain = xctx.createGain();
+    baseGain.gain.value = E.baseVolume;
+    baseGain.connect(dest); baseGain.connect(monitor);
+    musicGainNode = xctx.createGain();
+    musicGainNode.gain.value = E.musicVolume;
+    musicGainNode.connect(dest); musicGainNode.connect(monitor);
+
+    if (E.audioMode === 'demo') {
+      exDemo = document.createElement('video');
+      exDemo.src = E.demoUrl; exDemo.playsInline = true; exDemo.preload = 'auto'; exDemo.muted = false;
+      exDemo.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:-10px;bottom:-10px';
+      document.body.appendChild(exDemo); extras.push(exDemo);
+      try { await waitEvent(exDemo, 'loadedmetadata', 8000); } catch (e) { /* ignore */ }
+      const srcNode = xctx.createMediaElementSource(exDemo);
+      srcNode.connect(baseGain);
+      const dd = isFinite(exDemo.duration) ? exDemo.duration : 0;
+      exDemo.currentTime = dd ? Math.min(srcStart, Math.max(0, dd - 0.05)) : srcStart;
+      exDemo.playbackRate = speed;
+    } else {
+      exAudio = document.createElement('audio');
+      exAudio.src = E.url; exAudio.preload = 'auto';
+      exAudio.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none';
+      document.body.appendChild(exAudio); extras.push(exAudio);
+      try { await waitEvent(exAudio, 'loadedmetadata', 8000); } catch (e) { /* ignore */ }
+      const srcNode = xctx.createMediaElementSource(exAudio);
+      srcNode.connect(baseGain);
+      exAudio.currentTime = srcStart;
+      exAudio.playbackRate = speed;
+    }
+
+    if (E.audioMode === 'music' && E.music.arrayBuffer) {
+      const ab = await xctx.decodeAudioData(E.music.arrayBuffer.slice(0));
+      musicNode = xctx.createBufferSource();
+      musicNode.buffer = ab;
+      musicNode.loop = true;
+      musicNode.playbackRate.value = speed;
+      musicNode.connect(musicGainNode);
+    }
+
+    const v = edVideo();
+    v.muted = true;
+    v.playbackRate = speed;
+    try { v.currentTime = srcStart; } catch (e) { /* ignore */ }
+    await waitSeek(v, 3000);
+
+    const cs = canvas.captureStream(30);
+    const stream = new MediaStream([...cs.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const { mime, ext } = pickRecorderMime();
+    const recOpts = { videoBitsPerSecond: 5000000, audioBitsPerSecond: 128000 };
+    if (mime) recOpts.mimeType = mime;
+    const rec = new MediaRecorder(stream, recOpts);
+    E.exportRecorder = rec;
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise(res => { rec.onstop = res; });
+    rec.start(200);
+
+    const finish = () => {
+      if (stoppedFlag) return;
+      stoppedFlag = true;
+      try { if (rec.state !== 'inactive') rec.stop(); } catch (e) { /* ignore */ }
+      try { v.pause(); } catch (e) { /* ignore */ }
+      try { exDemo && exDemo.pause(); } catch (e) { /* ignore */ }
+      try { exAudio && exAudio.pause(); } catch (e) { /* ignore */ }
+      try { musicNode && musicNode.stop(); } catch (e) { /* ignore */ }
+    };
+    E.exportFinish = finish;
+
+    await Promise.all([
+      v.play().catch(() => {}),
+      exDemo ? exDemo.play().catch(() => {}) : Promise.resolve(),
+      exAudio ? exAudio.play().catch(() => {}) : Promise.resolve()
+    ]);
+    if (musicNode) {
+      const delayOut = E.music.offset / speed;
+      if (delayOut < outDur - 0.05) {
+        try { musicNode.start(xctx.currentTime + delayOut); } catch (e) { /* ignore */ }
+      }
+    }
+
+    const t0 = performance.now();
+    const tick = () => {
+      if (E.exportCancel) { finish(); return; }
+      if (stoppedFlag) return;
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, W, H);
+      try { drawCover(g, v, 0, 0, W, H, E.flip); } catch (e) { /* ignore */ }
+      const cur = v.currentTime;
+      const elapsed = clamp((cur - srcStart) / speed, 0, outDur);
+      updateExportProgress(elapsed, outDur);
+      if (v.ended || cur >= srcEnd - 0.015 || elapsed >= outDur - 0.025) { finish(); return; }
+      if (performance.now() - t0 > (outDur + 6) * 1000) { finish(); return; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+
+    await stopped;
+    E.exportRecorder = null;
+    extras.forEach(el => { try { el.pause(); el.removeAttribute('src'); el.load(); el.remove(); } catch (e) { /* ignore */ } });
+    try { xctx.close(); } catch (e) { /* ignore */ }
+    xctx = null;
+
+    if (E.exportCancel) {
+      E.exporting = false;
+      E.exportCancel = false;
+      hideExportModal();
+      toast('내보내기를 취소했어요.');
+      return;
+    }
+    const outType = rec.mimeType || mime || 'video/webm';
+    const blob = new Blob(chunks, { type: outType });
+    if (!blob.size) throw new Error('빈 파일이 생성되었어요');
+    finalizeExport(blob, extFromMime(outType) || ext || 'webm', outDur);
+  } catch (err) {
+    console.warn('export failed', err);
+    E.exporting = false;
+    try { if (E.exportFinish) E.exportFinish(); } catch (e) { /* ignore */ }
+    extras.forEach(el => { try { el.pause(); el.remove(); } catch (e) { /* ignore */ } });
+    try { if (xctx) xctx.close(); } catch (e) { /* ignore */ }
+    hideExportModal();
+    toast('내보내기에 실패했어요: ' + (err && err.message ? err.message : '알 수 없는 오류'), 3600);
+  }
+}
+
+function finalizeExport(blob, ext, outDur) {
+  E.exporting = false;
+  E.exportCancel = false;
+  const extFinal = ext === 'mp4' ? 'mp4' : 'webm';
+  const filename = `태극권_연습_${todayStamp()}.${extFinal}`;
+  if (E.resultUrl) { try { URL.revokeObjectURL(E.resultUrl); } catch (e) { /* ignore */ } }
+  E.resultUrl = URL.createObjectURL(blob);
+  E.lastExport = { blob, filename, url: E.resultUrl, size: blob.size, type: blob.type, duration: outDur };
+  $('exportResultVideo').src = E.resultUrl;
+  $('exportFileName').textContent = `${filename} · ${(blob.size / 1048576).toFixed(1)}MB · ${fmtFine(outDur)}`;
+  const a = $('btnDownload');
+  a.href = E.resultUrl;
+  a.download = filename;
+  showExportModal('result');
+  // 자동으로 한 번 내려받기 시도
+  try {
+    const tmpA = document.createElement('a');
+    tmpA.href = E.resultUrl;
+    tmpA.download = filename;
+    tmpA.style.display = 'none';
+    document.body.appendChild(tmpA);
+    tmpA.click();
+    tmpA.remove();
+  } catch (e) { /* ignore */ }
+  // 편집기 상태 복구
+  const v = edVideo();
+  v.muted = true;
+  v.playbackRate = E.speed;
+  try { v.currentTime = clamp(E.playhead, E.trimStart, E.trimEnd); } catch (e) { /* ignore */ }
+  updateEditorPlayUI();
+  toast('내보내기 완료! 기기에 저장했어요.');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   가이드 렌더
+   ═══════════════════════════════════════════════════════════════ */
+function renderGuide() {
+  const pr = D.principles;
+  $('principlesBox').innerHTML = `
+    <div class="gp-head"><span class="cn">${pr.cn}</span><h2>${pr.title}</h2><p>${pr.desc}</p></div>
+    <div class="gp-grid">${pr.items.map(it => `<div class="gp-item"><h3><b>${it.hanzi}</b><i>${it.pinyin}</i><span>${it.ko}</span></h3><p>${it.desc}</p></div>`).join('')}</div>
+    <div class="gp-breath">${pr.breath}</div>`;
+
+  $('formList').innerHTML = D.forms.map(f => `
+    <article class="form-card paper" data-no="${f.no}">
+      <div class="form-head">
+        <div class="form-no ${f.cn.length > 1 ? 'long' : ''}">${f.cn}</div>
+        <div class="form-titles">
+          <div class="form-hanzi">${f.hanzi}</div>
+          <div class="form-pinyin">${f.pinyin}</div>
+          <div class="form-ko">${f.ko}</div>
+        </div>
+      </div>
+      <p class="form-summary">${f.summary}</p>
+      <ul class="form-cues">${f.cues.map(c => `<li data-tag="${c.tag}"><span class="cue-tag">${c.tag}</span><span>${c.text}</span></li>`).join('')}</ul>
+    </article>`).join('');
+
+  $('guideFan').innerHTML = D.fan.map(sec => {
+    let body = '';
+    if (sec.type === 'grid') {
+      body = `<div class="gs-grid">${sec.items.map(it => `<div class="gs-item"><h3>${it.cn ? `<span class="cn">${it.cn}</span>` : ''}${it.py ? `<span class="py">${it.py}</span>` : ''}<span>${it.ko || ''}</span></h3><p>${it.desc}</p></div>`).join('')}</div>`;
+    } else if (sec.type === 'list') {
+      body = `<div class="gs-grid">${sec.items.map(it => `<div class="gs-item"><h3><span>${it.b}</span></h3><p>${it.desc}</p></div>`).join('')}</div>`;
+    } else if (sec.type === 'breath') {
+      body = `<div class="breath-strip">${D.breath.boxes.map(b => `<div class="breath-box"><b>${b.b}</b><span>${b.s}</span></div>`).join('')}</div>
+              <ul class="breath-list">${D.breath.list.map(x => `<li>${x}</li>`).join('')}</ul>`;
+    } else if (sec.type === 'steps') {
+      body = `<ol class="gs-steps">${sec.items.map(it => `<li><b>${it.b}</b> — ${it.desc}</li>`).join('')}</ol>${sec.warn ? `<p class="gs-warn">${sec.warn}</p>` : ''}`;
+    }
+    return `<section class="guide-section paper"><div class="gs-head"><span class="gs-cn">${sec.cn}</span><h2>${sec.title}</h2></div><p class="gs-intro">${sec.intro}</p>${body}</section>`;
+  }).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   이벤트 바인딩
+   ═══════════════════════════════════════════════════════════════ */
+function bindTabs() {
+  $('tabPractice').addEventListener('click', () => showTab('practice'));
+  $('tabGuide').addEventListener('click', () => showTab('guide'));
+  $('tabEditor').addEventListener('click', () => showTab('editor'));
+  $('brandHome').addEventListener('click', e => { e.preventDefault(); showTab('practice'); });
+  $('guideTabForms').addEventListener('click', () => switchGuide('forms'));
+  $('guideTabFan').addEventListener('click', () => switchGuide('fan'));
+}
+function switchGuide(which) {
+  const forms = which === 'forms';
+  $('guideForms').hidden = !forms;
+  $('guideFan').hidden = forms;
+  $('guideTabForms').classList.toggle('is-active', forms);
+  $('guideTabFan').classList.toggle('is-active', !forms);
+  $('guideTabForms').setAttribute('aria-selected', forms ? 'true' : 'false');
+  $('guideTabFan').setAttribute('aria-selected', forms ? 'false' : 'true');
+}
+
+function bindPractice() {
+  // 첫 제스처에서 오디오 그래프 준비 (iOS Safari 자동재생 정책)
+  document.addEventListener('pointerdown', () => { ensureAudio(); }, { once: true, capture: true });
+
+  $('preset24').addEventListener('click', () => selectPreset('24'));
+  $('presetFan').addEventListener('click', () => selectPreset('fan'));
+  $('btnOwnVideo').addEventListener('click', () => $('ownVideoInput').click());
+  $('ownVideoInput').addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.type && !file.type.startsWith('video/') && !/\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name)) { toast('영상 파일을 선택해 주세요.'); return; }
+    const url = URL.createObjectURL(file);
+    loadLocalSource({ type: 'custom', url, name: file.name, full: file.name, cn: '내 영상' });
+    toast('내 영상을 불러왔어요. 바로 따라 연습해 보세요.');
+  });
+
+  $('btnYtToggle').addEventListener('click', () => {
+    const row = $('ytRow');
+    row.hidden = !row.hidden;
+    $('btnYtToggle').setAttribute('aria-expanded', row.hidden ? 'false' : 'true');
+    if (!row.hidden) $('ytUrlInput').focus();
+  });
+  const addYt = () => {
+    const id = parseYouTubeId($('ytUrlInput').value);
+    if (!id) { toast('유튜브 링크에서 영상 ID를 찾지 못했어요. youtu.be/… 또는 youtube.com/watch?v=… 형식을 넣어 주세요.', 3200); return; }
+    loadYouTube(id);
+  };
+  $('btnYtAdd').addEventListener('click', addYt);
+  $('ytUrlInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addYt(); } });
+
+  // 시범 비디오 이벤트
+  const v = demoVideo();
+  v.addEventListener('loadeddata', () => {
+    if (isYtMode()) return;
+    $('demoPlaceholder').hidden = true;
+    updateDemoProgress(v.currentTime);
+    updatePlayUI();
+  });
+  v.addEventListener('canplay', () => { if (!isYtMode()) $('demoPlaceholder').hidden = true; });
+  v.addEventListener('timeupdate', () => {
+    if (isYtMode()) return;
+    updateDemoProgress(v.currentTime);
+    checkAbLoop(v.currentTime);
+  });
+  v.addEventListener('play', () => { playUiCache = null; updatePlayUI(); });
+  v.addEventListener('pause', () => { playUiCache = null; updatePlayUI(); });
+  v.addEventListener('ended', () => { playUiCache = null; updatePlayUI(); });
+  v.addEventListener('error', () => {
+    if (isYtMode()) return;
+    setDemoPlaceholder('시범 영상을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', true);
+  });
+
+  // 재생 · 처음부터
+  $('btnPlay').addEventListener('click', () => toggleDemoPlay());
+  $('btnRestart').addEventListener('click', () => {
+    seekDemo(0);
+    if (!demoIsPlaying()) toggleDemoPlay(true);
+  });
+
+  // 배속
+  $('speedSeg').addEventListener('click', e => {
+    const b = e.target.closest('button[data-speed]');
+    if (!b) return;
+    setDemoSpeed(parseFloat(b.dataset.speed));
+  });
+
+  // 거울 반전 · 분할 · 위치
+  $('btnDemoMirror').addEventListener('click', () => {
+    P.mirror = !P.mirror;
+    applyDemoMirror();
+  });
+  $('btnSplitOrient').addEventListener('click', () => {
+    P.split = P.split === 'stack' ? 'side' : 'stack';
+    applySplitUI();
+  });
+  $('btnSwap').addEventListener('click', () => {
+    P.swap = !P.swap;
+    $('stageWrap').dataset.swap = P.swap ? 'true' : 'false';
+    $('btnSwap').setAttribute('aria-pressed', P.swap ? 'true' : 'false');
+  });
+
+  // 진행 바
+  $('demoSeek').addEventListener('input', e => {
+    const dur = demoDuration();
+    if (!dur) return;
+    const t = parseFloat(e.target.value) / 100 * dur;
+    seekDemo(t);
+  });
+
+  // A-B 반복
+  $('btnSetA').addEventListener('click', () => setAbPoint('a'));
+  $('btnSetB').addEventListener('click', () => setAbPoint('b'));
+  $('btnAbToggle').addEventListener('click', () => {
+    const { a, b } = P.ab;
+    if (!(a != null && b != null && b > a)) return;
+    P.ab.on = !P.ab.on;
+    if (P.ab.on) {
+      const t = demoCurrentTime();
+      if (t < a || t >= b - 0.03) seekDemo(a);
+    }
+    updateAbMarkers();
+    updateDemoProgress(demoCurrentTime());
+  });
+  $('btnAbClear').addEventListener('click', () => { resetAb(); updateDemoProgress(demoCurrentTime()); });
+
+  // 체크박스 · 마이크 · 카메라
+  $('chkCountdown').addEventListener('change', e => { P.countdown = e.target.checked; });
+  $('chkDemoSound').addEventListener('change', e => {
+    P.demoAudible = e.target.checked;
+    const a = ensureAudio();
+    if (a && a.demoGain) a.demoGain.gain.value = P.demoAudible ? 1 : 0;
+    else demoVideo().muted = !P.demoAudible;
+  });
+  $('btnMic').addEventListener('click', () => setMic(!P.micOn));
+  $('btnCamEnable').addEventListener('click', () => { enableCamera(); });
+  $('btnCamEnable2').addEventListener('click', () => { enableCamera(); });
+
+  // 녹화
+  $('btnRecord').addEventListener('click', onRecordClick);
+  $('btnStop').addEventListener('click', stopRecording);
+  $('btnGoEditor').addEventListener('click', () => showTab('editor'));
+}
+
+function bindEditor() {
+  $('btnEmptyPractice').addEventListener('click', () => showTab('practice'));
+  $('btnEmptyLoad').addEventListener('click', () => $('edLoadInput').click());
+  $('btnEdLoad').addEventListener('click', () => $('edLoadInput').click());
+  $('edLoadInput').addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) openEditorWithFile(file);
+  });
+
+  // 미리보기 컨트롤
+  $('edPlay').addEventListener('click', () => edPlayToggle());
+  $('edCompareToggle').addEventListener('click', () => {
+    if (!E.loaded) return;
+    E.compare = !E.compare;
+    $('edCompareToggle').setAttribute('aria-pressed', E.compare ? 'true' : 'false');
+    const showCmp = E.compare && !!E.demoUrl;
+    $('edCompare').hidden = !showCmp;
+    $('edCompareEmpty').hidden = !(E.compare && !E.demoUrl);
+    if (showCmp) {
+      const dm = edDemo();
+      if (!dm.getAttribute('src')) { dm.src = E.demoUrl; try { dm.load(); } catch (e) { /* ignore */ } }
+      dm.muted = (E.audioMode !== 'demo');
+      dm.playbackRate = E.speed;
+      resyncMonitors(E.playhead);
+    } else {
+      edDemo().pause();
+    }
+  });
+  $('edFlipToggle').addEventListener('click', () => {
+    if (!E.loaded) return;
+    E.flip = !E.flip;
+    edVideo().classList.toggle('flipped', E.flip);
+    $('edFlipToggle').setAttribute('aria-pressed', E.flip ? 'true' : 'false');
+    updateEditorMeta();
+  });
+  $('edSpeedSeg').addEventListener('click', e => {
+    const b = e.target.closest('button[data-speed]');
+    if (!b || !E.loaded) return;
+    E.speed = parseFloat(b.dataset.speed);
+    $('edSpeedSeg').querySelectorAll('button').forEach(x => x.classList.toggle('is-active', x === b));
+    const v = edVideo();
+    v.playbackRate = E.speed;
+    const ra = edRecAudio(); ra.playbackRate = E.speed;
+    const dm = edDemo(); dm.playbackRate = E.speed;
+    const mu = edMusic(); mu.playbackRate = E.speed;
+    if (E.playing) resyncMonitors(E.playhead);
+    updateEditorMeta();
+  });
+  $('btnTrimReset').addEventListener('click', () => {
+    if (!E.loaded) return;
+    edPause();
+    E.trimStart = 0;
+    E.trimEnd = E.duration;
+    E.playhead = clamp(E.playhead, 0, E.duration);
+    syncMonitorsQuiet(E.playhead);
+    updateTimelineUI();
+    updateEditorTimeUI();
+  });
+
+  // 오디오 모드
+  $('edAudioModes').addEventListener('change', e => {
+    const r = e.target.closest('input[name="audMode"]');
+    if (!r) return;
+    setAudioMode(r.value);
+  });
+  $('btnMusicPick').addEventListener('click', () => $('musicInput').click());
+  $('musicInput').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) onMusicFile(f);
+  });
+  $('edOffset').addEventListener('input', e => {
+    E.music.offset = clamp(parseFloat(e.target.value) || 0, 0, E.duration || 0);
+    $('edOffsetVal').textContent = E.music.offset.toFixed(1) + '초';
+    updateTimelineUI();
+    if (E.playing) resyncMonitors(E.playhead);
+    else syncMonitorsQuiet(E.playhead);
+  });
+  $('edMusicVol').addEventListener('input', e => {
+    E.musicVolume = clamp(parseInt(e.target.value, 10) / 100, 0, 1.5);
+    $('edMusicVolVal').textContent = Math.round(E.musicVolume * 100) + '%';
+    edMusic().volume = clamp(E.musicVolume, 0, 1);
+  });
+  $('edBaseVol').addEventListener('input', e => {
+    E.baseVolume = clamp(parseInt(e.target.value, 10) / 100, 0, 1.5);
+    $('edBaseVolVal').textContent = Math.round(E.baseVolume * 100) + '%';
+    edRecAudio().volume = clamp(E.baseVolume, 0, 1);
+    edDemo().volume = clamp(E.baseVolume, 0, 1);
+  });
+
+  // 내보내기
+  $('btnExport').addEventListener('click', startExport);
+  $('btnExport2').addEventListener('click', startExport);
+  $('btnExportCancel').addEventListener('click', () => {
+    E.exportCancel = true;
+    if (E.exportFinish) { try { E.exportFinish(); } catch (e) { /* ignore */ } }
+    $('exportSub').textContent = '취소하는 중…';
+  });
+  $('btnExportAgain').addEventListener('click', () => hideExportModal());
+
+  // 내보내기 모달 바깥 클릭으로 닫기 (진행 중이 아닐 때)
+  $('exportModal').addEventListener('click', e => {
+    if (e.target === $('exportModal') && !E.exporting) hideExportModal();
+  });
+}
+
+function bindTimeline() {
+  const body = $('tlBody'), lane = $('tlVideoLane');
+  let drag = null;
+
+  const scrubTo = clientX => {
+    if (!E.loaded) return;
+    const r = lane.getBoundingClientRect();
+    const ratio = clamp((clientX - r.left) / (r.width || 1), 0, 1);
+    edPause();
+    const t = ratio * E.duration;
+    E.playhead = t;
+    try { edVideo().currentTime = t; } catch (e) { /* ignore */ }
+    syncMonitorsQuiet(t);
+    updateTimelineUI();
+    updateEditorTimeUI();
+  };
+
+  body.addEventListener('pointerdown', e => {
+    if (!E.loaded) return;
+    const hL = e.target.closest('#trimHandleL');
+    const hR = e.target.closest('#trimHandleR');
+    const mus = e.target.closest('#tlMusic');
+    if (hL || hR) {
+      e.preventDefault(); e.stopPropagation();
+      const el = hL || hR;
+      drag = { type: hL ? 'trimL' : 'trimR', id: e.pointerId };
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      edPause();
+      return;
+    }
+    if (mus) {
+      e.preventDefault(); e.stopPropagation();
+      const r = lane.getBoundingClientRect();
+      drag = { type: 'music', id: e.pointerId, x0: e.clientX, offset0: E.music.offset, laneW: r.width || 1 };
+      try { mus.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      return;
+    }
+    e.preventDefault();
+    edPause();
+    drag = { type: 'scrub', id: e.pointerId };
+    scrubTo(e.clientX);
+  });
+
+  body.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id || !E.loaded) return;
+    if (drag.type === 'scrub') { scrubTo(e.clientX); return; }
+    const r = lane.getBoundingClientRect();
+    const ratio = clamp((e.clientX - r.left) / (r.width || 1), 0, 1);
+    const t = ratio * E.duration;
+    if (drag.type === 'trimL') {
+      E.trimStart = clamp(t, 0, E.trimEnd - 0.3);
+    } else if (drag.type === 'trimR') {
+      E.trimEnd = clamp(t, E.trimStart + 0.3, E.duration);
+    } else if (drag.type === 'music') {
+      const dt = (e.clientX - drag.x0) / drag.laneW * E.duration;
+      E.music.offset = clamp(drag.offset0 + dt, 0, Math.max(0, E.duration - 0.1));
+      $('edOffset').value = E.music.offset.toFixed(1);
+      $('edOffsetVal').textContent = E.music.offset.toFixed(1) + '초';
+    }
+    updateTimelineUI();
+    updateEditorTimeUI();
+  });
+
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const type = drag.type;
+    drag = null;
+    if (type === 'trimL' || type === 'trimR') {
+      const t = clamp(E.playhead, E.trimStart, E.trimEnd);
+      E.playhead = t;
+      try { edVideo().currentTime = t; } catch (err) { /* ignore */ }
+      syncMonitorsQuiet(t);
+      updateTimelineUI();
+      updateEditorTimeUI();
+      updateTimelinePlayhead();
+    } else if (type === 'music') {
+      if (E.playing) resyncMonitors(E.playhead);
+      else syncMonitorsQuiet(E.playhead);
+    }
+  };
+  body.addEventListener('pointerup', endDrag);
+  body.addEventListener('pointercancel', endDrag);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   시작
+   ═══════════════════════════════════════════════════════════════ */
+function applySplitUI() {
+  $('stageWrap').dataset.split = P.split;
+  $('btnSplitOrient').setAttribute('aria-pressed', P.split === 'side' ? 'true' : 'false');
+  $('splitLabel').textContent = P.split === 'stack' ? '좌우 분할' : '위아래 분할';
+}
+
+function init() {
+  renderGuide();
+  bindTabs();
+  bindPractice();
+  bindEditor();
+  bindTimeline();
+  // 넓은 화면(태블릿 가로·PC)에서는 좌우 분할을 기본으로
+  if (window.innerWidth >= 860) P.split = 'side';
+  applySplitUI();
+  syncCamUI();
+  syncMicUI();
+  syncRecordUI();
+  updateSourceUI();
+  loadLocalSource({ type: 'preset', preset: '24', url: PRESETS['24'].url, name: PRESETS['24'].short, full: PRESETS['24'].full, cn: PRESETS['24'].cn });
+  // 카메라는 첫 진입 후 조용히 요청
+  setTimeout(() => { enableCamera().catch(() => {}); }, 300);
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+
+})();
