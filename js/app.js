@@ -112,21 +112,21 @@ const PRESETS = {
 const P = {
   preset: '24', type: 'preset', url: PRESETS['24'].url, name: PRESETS['24'].short, full: PRESETS['24'].full, cn: PRESETS['24'].cn,
   demoUrl: PRESETS['24'].url, demoLabel: PRESETS['24'].full, demoCn: PRESETS['24'].cn,
-  speed: 1, mirror: false, split: 'stack', swap: false,
+  speed: 1, mirror: false, split: 'stack', swap: false, recMode: 'split',
   ab: { a: null, b: null, on: false },
   countdown: true, demoAudible: true, micOn: false,
   yt: { id: null, player: null, ready: false, time: 0, duration: 0, state: -1 },
   cam: { stream: null, on: false },
   audio: { ctx: null, dest: null, demoGain: null, micGain: null, demoSrc: null, micSrc: null, micStream: null },
-  rec: { active: false, recorder: null, chunks: [], canvas: null, drawId: 0, timer: 0, startTs: 0, mime: '', ext: '', sourceSnapshot: null },
+  rec: { active: false, recorder: null, chunks: [], canvas: null, drawId: 0, timer: 0, startTs: 0, mime: '', ext: '', mode: 'split', W: 0, H: 0, sourceSnapshot: null },
   recordings: []
 };
 
 const E = {
   loaded: false, blob: null, url: null, name: '', ext: '', mime: '', isRecorded: false, knownDuration: 0,
   duration: 0, width: 720, height: 1280, trimStart: 0, trimEnd: 0,
-  speed: 1, flip: false, compare: false,
-  playhead: 0, playing: false, rafId: 0,
+  speed: 1, flip: false,
+  playhead: 0, playing: false, rafId: 0, loopSeeking: false, loopTimer: 0,
   audioMode: 'rec', baseVolume: 1, musicVolume: 0.8,
   music: { name: '', duration: 0, offset: 0, arrayBuffer: null, peaks: null, loaded: false, url: '' },
   demoUrl: null, demoLabel: '',
@@ -344,15 +344,32 @@ function updateSourceUI() {
   $('ytNotice').hidden = P.type !== 'youtube';
   $('customNotice').hidden = P.type !== 'custom';
   $('demoTagCn').textContent = P.cn;
+  applyRecModeUI();
+  $('btnYtToggle').setAttribute('aria-expanded', $('ytRow').hidden ? 'false' : 'true');
+}
+
+function effectiveRecMode() {
+  return (isYtMode() || P.recMode !== 'split') ? 'self' : 'split';
+}
+
+function applyRecModeUI() {
+  const eff = effectiveRecMode();
+  $('recModeSeg').querySelectorAll('button[data-recmode]').forEach(b => {
+    const on = b.dataset.recmode === eff;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.disabled = b.dataset.recmode === 'split' && isYtMode();
+  });
   const hint = $('recHint');
   if (P.type === 'youtube') {
     hint.textContent = '유튜브 모드예요. 녹화에는 내 카메라 화면만 담기고, 소리는 마이크를 켜서 수음하거나 편집기에서 음악을 입혀 주세요.';
+  } else if (eff === 'self') {
+    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 녹화 영상에는 내 모습만 담기고 시범 소리도 함께 담겨요.';
   } else if (P.type === 'custom') {
-    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 내 영상이 재생되며, 영상 소리까지 함께 담겨요.';
+    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 내 영상과 내 모습이 2분할로 담기고, 영상 소리까지 함께 담겨요.';
   } else {
-    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 시범 소리까지 함께 담겨요.';
+    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.';
   }
-  $('btnYtToggle').setAttribute('aria-expanded', $('ytRow').hidden ? 'false' : 'true');
 }
 
 function applyDemoMirror() {
@@ -521,44 +538,112 @@ function updateAbMarkers() {
   else if (a != null) info.textContent = `A ${fmtFine(a)} 지정됨 · B 지점을 지정하세요`;
   else info.textContent = `B ${fmtFine(b)} 지정됨 · A 지점을 지정하세요`;
   const tg = $('btnAbToggle');
-  const can = a != null && b != null && b > a;
-  tg.disabled = !can;
   tg.textContent = P.ab.on ? '반복 켜짐' : '반복 꺼짐';
   tg.setAttribute('aria-pressed', P.ab.on ? 'true' : 'false');
 }
 
+let abRafId = 0;
+
 function resetAb() {
-  P.ab = { a: null, b: null, on: false };
+  stopAbLoop();
+  P.ab = { a: null, b: null, on: false, seeking: false, seekTimer: 0, resume: false };
   updateAbMarkers();
 }
 
 function setAbPoint(which) {
   const t = demoCurrentTime();
+  const ab = P.ab;
   if (which === 'a') {
-    P.ab.a = t;
-    if (P.ab.b != null && P.ab.b <= t + 0.2) P.ab.b = null;
+    ab.a = t;
+    if (ab.b != null && ab.b <= t + 0.2) ab.b = null;
   } else {
-    if (P.ab.a != null && t <= P.ab.a + 0.2) { toast('B 지점은 A 지점보다 뒤에 지정해 주세요.'); return; }
-    P.ab.b = t;
+    if (ab.a == null) { toast('B 지점보다 A 지점을 먼저 지정해 주세요.'); return; }
+    if (t <= ab.a + 0.2) { toast('B 지점은 A 지점보다 뒤에 지정해 주세요.'); return; }
+    ab.b = t;
   }
-  if (!(P.ab.a != null && P.ab.b != null && P.ab.b > P.ab.a)) P.ab.on = false;
+  if (ab.a != null && ab.b != null && ab.b > ab.a) {
+    // A·B가 모두 지정되면 바로 구간 반복을 시작한다.
+    ab.on = true;
+    startAbLoop();
+    if (which === 'b' && !isYtMode()) {
+      const v = demoVideo();
+      if (!v.paused && v.currentTime >= ab.b - 0.05) abReturnToA();
+    }
+    toast(`A–B 구간 반복을 켰어요 · ${fmtFine(ab.a)} → ${fmtFine(ab.b)}`);
+  } else {
+    ab.on = false;
+    stopAbLoop();
+  }
   updateAbMarkers();
   updateDemoProgress(t);
 }
 
+/* B 지점을 지나면 A로 되돌리기. 되감는 동안(timeupdate가 옛 시간을 보고하는 사이) 중복 호출되지 않게 막는다. */
+function abReturnToA() {
+  const ab = P.ab;
+  if (ab.seeking || ab.a == null) return;
+  const v = demoVideo();
+  ab.seeking = true;
+  ab.resume = !v.paused || v.ended;
+  clearTimeout(ab.seekTimer);
+  ab.seekTimer = setTimeout(() => { ab.seeking = false; }, 700);
+  try { v.currentTime = ab.a; } catch (e) { ab.seeking = false; }
+  updateDemoProgress(ab.a);
+  // iOS Safari에서 되감기 뒤 멈추는 경우 이어 재생
+  if (ab.resume && v.paused) v.play().catch(() => {});
+}
+
+function startAbLoop() {
+  if (abRafId || isYtMode()) return;
+  const step = () => {
+    abRafId = 0;
+    if (!P.ab.on) return;
+    const v = demoVideo();
+    if (!P.ab.seeking) {
+      if (v.ended) abReturnToA();
+      else if (!v.paused) checkAbLoop(v.currentTime);
+    }
+    if (P.ab.on) abRafId = requestAnimationFrame(step);
+  };
+  abRafId = requestAnimationFrame(step);
+}
+
+function stopAbLoop() {
+  if (abRafId) { cancelAnimationFrame(abRafId); abRafId = 0; }
+  if (P.ab) { P.ab.seeking = false; clearTimeout(P.ab.seekTimer); }
+}
+
 function checkAbLoop(t) {
   const { a, b, on } = P.ab;
-  if (on && a != null && b != null && b > a && t >= b - 0.03) {
-    seekDemo(a);
-  }
+  if (!on || a == null || b == null || !(b > a)) return;
+  if (t < b - 0.05) return;
+  if (isYtMode()) seekDemo(a);
+  else abReturnToA();
 }
 
 /* ── 카메라 ── */
+const CAM_PLACEHOLDER_HTML = '전면 카메라를 켜면<br>거울처럼 내 모습을 보며 따라 할 수 있어요';
+
 function syncCamUI() {
   $('selfPlaceholder').hidden = P.cam.on;
   $('camState').textContent = P.cam.on ? '켜짐' : '꺼짐';
   $('camState').classList.toggle('on', P.cam.on);
-  $('btnCamEnable2').disabled = P.cam.on;
+  $('btnCamEnable2').disabled = false;
+  $('btnCamEnable2').setAttribute('aria-pressed', P.cam.on ? 'true' : 'false');
+  $('camBtnLabel').textContent = P.cam.on ? '카메라 끄기' : '카메라 켜기';
+}
+
+function disableCamera() {
+  if (P.cam.stream) {
+    P.cam.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } });
+  }
+  P.cam.stream = null;
+  const v = selfVideo();
+  try { v.pause(); } catch (e) { /* ignore */ }
+  try { v.srcObject = null; } catch (e) { /* ignore */ }
+  P.cam.on = false;
+  $('selfPlaceholder').querySelector('p').innerHTML = CAM_PLACEHOLDER_HTML;
+  syncCamUI();
 }
 
 async function enableCamera() {
@@ -577,7 +662,9 @@ async function enableCamera() {
     v.srcObject = stream;
     try { await v.play(); } catch (e) { /* ignore */ }
     const track = stream.getVideoTracks()[0];
-    if (track) track.addEventListener('ended', () => { P.cam.on = false; syncCamUI(); });
+    if (track) track.addEventListener('ended', () => {
+      if (P.cam.stream === stream) { P.cam.stream = null; P.cam.on = false; syncCamUI(); }
+    });
     P.cam.on = true;
     syncCamUI();
     return true;
@@ -651,32 +738,35 @@ function drawCover(g, el, x, y, w, h, flip) {
   g.restore();
 }
 
-/* 패널 비율과 영상 비율이 크게 다르면: 흐릿한 배경 채움 + 전체가 보이는 contain */
-function drawFit(g, el, x, y, w, h, flip) {
-  const vw = el.videoWidth || 0;
-  const vh = el.videoHeight || 0;
-  if (!vw || !vh) return;
-  const sC = Math.min(w / vw, h / vh);
-  const sV = Math.max(w / vw, h / vh);
-  const mismatch = sV / sC;
+/* 패널 안에 영상을 자르지 않고 전체가 보이도록(contain) 꽉 찬 비율로 그린다.
+   패널 사각형 바깥으로는 절대 그리지 않도록 clip + save/restore로 막는다. */
+function drawPanelVideo(g, el, x, y, w, h, flip) {
+  const vw = el.videoWidth || el.width || 0;
+  const vh = el.videoHeight || el.height || 0;
+  if (!vw || !vh) return false;
+  const s = Math.min(w / vw, h / vh);
+  const dw = vw * s, dh = vh * s;
+  const dx = (w - dw) / 2, dy = (h - dh) / 2;
   g.save();
   g.beginPath(); g.rect(x, y, w, h); g.clip();
-  if (mismatch > 1.16) {
-    try { g.filter = 'blur(14px) brightness(.5) saturate(.85)'; } catch (e) { /* ignore */ }
-    drawCover(g, el, x, y, w, h, flip);
-    g.filter = 'none';
-    g.fillStyle = 'rgba(8,10,7,.32)';
-    g.fillRect(x, y, w, h);
-    const dw = vw * sC, dh = vh * sC;
-    if (flip) {
-      g.translate(x + w, y); g.scale(-1, 1);
-      g.drawImage(el, (w - dw) / 2, (h - dh) / 2, dw, dh);
-    } else {
-      g.drawImage(el, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-    }
+  if (flip) {
+    g.translate(x + w, y);
+    g.scale(-1, 1);
+    g.drawImage(el, dx, dy, dw, dh);
   } else {
-    drawCover(g, el, x, y, w, h, flip);
+    g.drawImage(el, x + dx, y + dy, dw, dh);
   }
+  g.restore();
+  return true;
+}
+
+function drawPanelPlaceholder(g, x, y, w, h, text) {
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.fillStyle = '#8b8272';
+  g.font = '500 28px "Noto Sans KR", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, x + w / 2, y + h / 2);
   g.restore();
 }
 
@@ -685,14 +775,8 @@ function drawDemoPanel(g, x, y, w, h) {
   g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = '#0b0d0a'; g.fillRect(x, y, w, h);
   const v = demoVideo();
-  if (v.readyState >= 2 && v.videoWidth) {
-    drawFit(g, v, x, y, w, h, P.mirror);
-  } else {
-    g.fillStyle = '#8b8272';
-    g.font = '500 28px "Noto Sans KR", sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('시범 영상', x + w / 2, y + h / 2);
-  }
+  const drawn = v.readyState >= 2 && v.videoWidth && drawPanelVideo(g, v, x, y, w, h, P.mirror);
+  if (!drawn) drawPanelPlaceholder(g, x, y, w, h, '시범 영상');
   g.restore();
 }
 
@@ -701,22 +785,22 @@ function drawSelfPanel(g, x, y, w, h) {
   g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = '#10140f'; g.fillRect(x, y, w, h);
   const v = selfVideo();
-  if (P.cam.on && v.readyState >= 2 && v.videoWidth) {
-    drawFit(g, v, x, y, w, h, true);
-  } else {
-    g.fillStyle = '#8b8272';
-    g.font = '500 28px "Noto Sans KR", sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('카메라 꺼짐', x + w / 2, y + h / 2);
-  }
+  const drawn = P.cam.on && v.readyState >= 2 && v.videoWidth && drawPanelVideo(g, v, x, y, w, h, true);
+  if (!drawn) drawPanelPlaceholder(g, x, y, w, h, '카메라 꺼짐');
   g.restore();
 }
 
 function drawRecordFrame(g, W, H) {
   const snap = P.rec.sourceSnapshot || { type: P.type };
+  const selfOnly = P.rec.mode === 'self' || snap.type === 'youtube';
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over';
   g.fillStyle = '#0a0c09';
   g.fillRect(0, 0, W, H);
-  if (snap.type === 'youtube') {
+  g.restore();
+  if (selfOnly) {
     drawSelfPanel(g, 0, 0, W, H);
     return;
   }
@@ -733,15 +817,17 @@ function drawRecordFrame(g, W, H) {
   }
   drawDemoPanel(g, demoRect.x, demoRect.y, demoRect.w, demoRect.h);
   drawSelfPanel(g, selfRect.x, selfRect.y, selfRect.w, selfRect.h);
+  g.save();
   g.strokeStyle = 'rgba(217,189,130,.6)';
   g.lineWidth = 4;
   g.beginPath();
   if (stack) { g.moveTo(0, H / 2); g.lineTo(W, H / 2); } else { g.moveTo(W / 2, 0); g.lineTo(W / 2, H); }
   g.stroke();
+  g.restore();
 }
 
 function lockPractice(locked) {
-  document.querySelectorAll('.source-card .chip, #ownVideoInput, #btnYtAdd, #ytUrlInput, #btnSplitOrient, #btnSwap, #btnDemoMirror, #btnRestart, #speedSeg button, #btnSetA, #btnSetB, #btnAbToggle, #btnAbClear, #btnCamEnable2').forEach(el => { el.disabled = locked; });
+  document.querySelectorAll('.source-card .chip, #ownVideoInput, #btnYtAdd, #ytUrlInput, #btnSplitOrient, #btnSwap, #btnDemoMirror, #btnRestart, #speedSeg button, #btnSetA, #btnSetB, #btnAbToggle, #btnAbClear, #btnCamEnable2, #recModeSeg button').forEach(el => { el.disabled = locked; });
   document.querySelectorAll('.source-card').forEach(el => el.classList.toggle('is-locked', locked));
 }
 
@@ -754,6 +840,7 @@ function syncRecordUI() {
   $('btnGoEditor').hidden = active || !P.recordings.length;
   $('editorDot').hidden = !P.recordings.length;
   lockPractice(active);
+  if (!active) applyRecModeUI();
 }
 
 async function runCountdown() {
@@ -791,18 +878,30 @@ function startRecording() {
     return;
   }
   const isYt = isYtMode();
-  const side = P.split === 'side' && !isYt;
-  let W = side ? 1280 : 720;
-  let H = side ? 720 : 1280;
-  if (isYt) {
+  const recMode = (isYt || P.recMode !== 'split') ? 'self' : 'split';
+  const side = recMode === 'split' && P.split === 'side';
+  let W, H;
+  if (recMode === 'self') {
+    // 내 모습만: 카메라 영상 비율에 딱 맞춰 캔버스를 잡아 빈 칸 없이 전체를 담는다.
     const sv = selfVideo();
-    if (sv.videoWidth && sv.videoHeight && sv.videoWidth > sv.videoHeight) { W = 1280; H = 720; }
+    const sw = sv.videoWidth || 0, sh = sv.videoHeight || 0;
+    if (sw && sh) {
+      const sc = 1280 / Math.max(sw, sh);
+      W = Math.max(2, Math.round(sw * sc / 2) * 2);
+      H = Math.max(2, Math.round(sh * sc / 2) * 2);
+    } else {
+      W = 720; H = 1280;
+    }
+  } else {
+    W = side ? 1280 : 720;
+    H = side ? 720 : 1280;
   }
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const g = canvas.getContext('2d');
   P.rec.canvas = canvas;
   P.rec.W = W; P.rec.H = H;
+  P.rec.mode = recMode;
 
   let canvasStream;
   try { canvasStream = canvas.captureStream(30); }
@@ -830,7 +929,7 @@ function startRecording() {
   P.rec.chunks = [];
   P.rec.mime = rec.mimeType || mime || '';
   P.rec.ext = extFromMime(P.rec.mime) || ext;
-  P.rec.sourceSnapshot = { demoUrl: P.demoUrl, demoLabel: P.demoLabel, cn: P.cn, type: P.type };
+  P.rec.sourceSnapshot = { demoUrl: P.demoUrl, demoLabel: P.demoLabel, cn: P.cn, type: P.type, recMode };
   rec.ondataavailable = e => { if (e.data && e.data.size) P.rec.chunks.push(e.data); };
   rec.onstop = () => finalizeRecording();
   rec.onerror = e => { console.warn('recorder error', e); toast('녹화 중 오류가 생겼어요.'); };
@@ -940,7 +1039,7 @@ async function loadEditorVideo(opts) {
   E.mime = opts.mime || '';
   E.isRecorded = !!opts.isRecorded;
   E.knownDuration = opts.duration || 0;
-  E.trimStart = 0; E.trimEnd = 0; E.playhead = 0; E.speed = 1; E.flip = false; E.compare = false; E.playing = false;
+  E.trimStart = 0; E.trimEnd = 0; E.playhead = 0; E.speed = 1; E.flip = false; E.playing = false; E.loopSeeking = false;
   E.audioMode = 'rec';
   E.baseVolume = 1; E.musicVolume = 0.8;
   if (opts.snapshot) {
@@ -982,9 +1081,6 @@ async function loadEditorVideo(opts) {
   E.loaded = true;
 
   // UI 초기화
-  $('edCompare').hidden = true;
-  $('edCompareEmpty').hidden = true;
-  $('edCompareToggle').setAttribute('aria-pressed', 'false');
   $('edFlipToggle').setAttribute('aria-pressed', 'false');
   $('edSpeedSeg').querySelectorAll('button').forEach(b => b.classList.toggle('is-active', parseFloat(b.dataset.speed) === 1));
   $('edOffset').min = '0';
@@ -1091,7 +1187,7 @@ function updateEditorMeta() {
   $('edExportMeta').textContent = `길이 ${fmtFine(outLen)} · ${E.speed}x · 반전 ${E.flip ? '켜짐' : '꺼짐'}`;
 }
 
-function edStartCompareAudio(t) {
+function edStartDemoAudio(t) {
   if (!E.demoUrl) return;
   const dm = edDemo();
   if (!dm.getAttribute('src')) { dm.src = E.demoUrl; try { dm.load(); } catch (e) { /* ignore */ } }
@@ -1106,7 +1202,7 @@ function edStartCompareAudio(t) {
 
 function syncMonitorsQuiet(t) {
   try { edRecAudio().currentTime = clamp(t, 0, Math.max(0, E.duration - 0.05)); } catch (e) { /* ignore */ }
-  if (E.compare || E.audioMode === 'demo') {
+  if (E.audioMode === 'demo') {
     const dm = edDemo();
     if (dm.getAttribute('src')) {
       const dd = isFinite(dm.duration) ? dm.duration : 0;
@@ -1124,6 +1220,7 @@ function edStartPlay() {
   if (!E.loaded) return;
   if (E.playhead >= E.trimEnd - 0.04 || E.playhead < E.trimStart - 0.02) E.playhead = E.trimStart;
   E.playing = true;
+  E.loopSeeking = false;
   const v = edVideo();
   v.playbackRate = E.speed;
   v.currentTime = E.playhead;
@@ -1149,11 +1246,8 @@ function edStartPlay() {
   } else {
     edMusic().pause();
   }
-  if (E.compare || E.audioMode === 'demo') {
-    edStartCompareAudio(E.playhead);
-  } else {
-    edDemo().pause();
-  }
+  if (E.audioMode === 'demo') edStartDemoAudio(E.playhead);
+  else edDemo().pause();
   updateEditorPlayUI();
   cancelAnimationFrame(E.rafId);
   E.rafId = requestAnimationFrame(tickPreview);
@@ -1163,26 +1257,18 @@ function tickPreview() {
   if (!E.playing) return;
   const v = edVideo();
   let t = v.currentTime;
-  if (t >= E.trimEnd - 0.02 || v.ended) {
-    // 트림 구간 반복 미리보기
-    try { v.currentTime = E.trimStart; } catch (e) { /* ignore */ }
+  if (!E.loopSeeking && (t >= E.trimEnd - 0.02 || v.ended)) {
+    // 트림 구간 반복 미리보기 — 되감는 동안 중복 점프하지 않도록 잠금
+    E.loopSeeking = true;
+    clearTimeout(E.loopTimer);
+    E.loopTimer = setTimeout(() => { E.loopSeeking = false; }, 600);
     E.playhead = E.trimStart;
+    try { v.currentTime = E.trimStart; } catch (e) { /* ignore */ }
+    if (v.paused) v.play().catch(() => {});
     resyncMonitors(E.trimStart);
     t = E.trimStart;
-  } else {
+  } else if (!E.loopSeeking) {
     E.playhead = t;
-  }
-  // 비교용 데모 (오디오 모드가 demo면 이미 소리 담당)
-  if (E.compare && E.audioMode !== 'demo' && E.demoUrl) {
-    const dm = edDemo();
-    const dd = isFinite(dm.duration) ? dm.duration : 0;
-    if (dd && t >= dd - 0.05) { if (!dm.paused) dm.pause(); }
-    else if (dm.getAttribute('src')) {
-      dm.muted = true;
-      const target = dd ? Math.min(t, dd - 0.02) : t;
-      if (Math.abs(dm.currentTime - target) > 0.3) { try { dm.currentTime = target; } catch (e) { /* ignore */ } }
-      if (dm.paused) dm.play().catch(() => {});
-    }
   }
   // 음악 늦게 시작하는 경우
   if (E.audioMode === 'music' && E.music.loaded) {
@@ -1213,7 +1299,7 @@ function resyncMonitors(t) {
       try { mu.currentTime = 0; } catch (e) { /* ignore */ }
     }
   }
-  if (E.compare || E.audioMode === 'demo') {
+  if (E.audioMode === 'demo') {
     const dm = edDemo();
     const dd = isFinite(dm.duration) ? dm.duration : 0;
     if (dd && t >= dd - 0.05) dm.pause();
@@ -1228,6 +1314,8 @@ function resyncMonitors(t) {
 function edPause() {
   if (!E.playing && E.rafId) { cancelAnimationFrame(E.rafId); E.rafId = 0; }
   E.playing = false;
+  E.loopSeeking = false;
+  clearTimeout(E.loopTimer);
   cancelAnimationFrame(E.rafId);
   E.rafId = 0;
   try { edVideo().pause(); } catch (e) { /* ignore */ }
@@ -1727,7 +1815,33 @@ function renderGuide() {
       body = `<ol class="gs-steps">${sec.items.map(it => `<li><b>${it.b}</b> — ${it.desc}</li>`).join('')}</ol>${sec.warn ? `<p class="gs-warn">${sec.warn}</p>` : ''}`;
     }
     return `<section class="guide-section paper"><div class="gs-head"><span class="gs-cn">${sec.cn}</span><h2>${sec.title}</h2></div><p class="gs-intro">${sec.intro}</p>${body}</section>`;
-  }).join('');
+  }).join('') + renderFanForm();
+}
+
+function renderFanForm() {
+  const ff = D.fanForm;
+  if (!ff) return '';
+  const fanCls = f => f.includes('开') && f.includes('合') ? 'mix' : (f.includes('开') ? 'open' : 'closed');
+  const head = `<section class="guide-section paper fan-route-head"><div class="gs-head"><span class="gs-cn">${ff.cn}</span><h2>${ff.title}</h2></div><p class="gs-intro">${ff.intro}</p></section>`;
+  const sections = ff.sections.map(sec => `
+    <section class="guide-section paper fan-route" data-sec="${sec.no}">
+      <div class="gs-head"><span class="gs-cn">${sec.cn}</span><h2>${sec.title}</h2></div>
+      <p class="gs-intro">${sec.intro}</p>
+      <div class="fan-route-grid">${sec.items.map(f => `
+        <article class="fanmove" data-no="${f.no}" data-fan="${fanCls(f.fan)}">
+          <div class="fm-top">
+            <span class="fm-no">${f.no}</span>
+            <div class="fm-titles">
+              <div class="fm-hanzi">${f.cn}${f.trad ? `<span class="fm-trad">${f.trad}</span>` : ''}</div>
+              <div class="fm-py">${f.py}${f.tradPy ? ` · ${f.tradPy}` : ''}</div>
+              <div class="fm-ko">${f.ko}${f.koTrad ? ` <i>(${f.koTrad})</i>` : ''}</div>
+            </div>
+            <span class="fm-fan">${f.fan}</span>
+          </div>
+          <p class="fm-cue">${f.cue}</p>
+        </article>`).join('')}</div>
+    </section>`).join('');
+  return head + sections;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1803,6 +1917,14 @@ function bindPractice() {
     if (isYtMode()) return;
     setDemoPlaceholder('시범 영상을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', true);
   });
+  v.addEventListener('seeked', () => {
+    const ab = P.ab;
+    if (ab.seeking) { ab.seeking = false; clearTimeout(ab.seekTimer); }
+    if (ab.on && ab.resume) {
+      ab.resume = false;
+      if (v.paused) v.play().catch(() => {});
+    }
+  });
 
   // 재생 · 처음부터
   $('btnPlay').addEventListener('click', () => toggleDemoPlay());
@@ -1845,12 +1967,16 @@ function bindPractice() {
   $('btnSetA').addEventListener('click', () => setAbPoint('a'));
   $('btnSetB').addEventListener('click', () => setAbPoint('b'));
   $('btnAbToggle').addEventListener('click', () => {
-    const { a, b } = P.ab;
-    if (!(a != null && b != null && b > a)) return;
-    P.ab.on = !P.ab.on;
-    if (P.ab.on) {
+    const ab = P.ab;
+    const { a, b } = ab;
+    if (!(a != null && b != null && b > a)) { toast('A 지점과 B 지점을 먼저 지정해 주세요.'); return; }
+    ab.on = !ab.on;
+    if (ab.on) {
+      startAbLoop();
       const t = demoCurrentTime();
-      if (t < a || t >= b - 0.03) seekDemo(a);
+      if (t < a || t >= b - 0.05) seekDemo(a);
+    } else {
+      stopAbLoop();
     }
     updateAbMarkers();
     updateDemoProgress(demoCurrentTime());
@@ -1867,7 +1993,19 @@ function bindPractice() {
   });
   $('btnMic').addEventListener('click', () => setMic(!P.micOn));
   $('btnCamEnable').addEventListener('click', () => { enableCamera(); });
-  $('btnCamEnable2').addEventListener('click', () => { enableCamera(); });
+  $('btnCamEnable2').addEventListener('click', () => {
+    if (P.cam.on) { disableCamera(); toast('카메라를 껐어요.'); }
+    else enableCamera();
+  });
+
+  // 녹화 방식 (내 모습만 / 2분할 같이)
+  $('recModeSeg').addEventListener('click', e => {
+    const b = e.target.closest('button[data-recmode]');
+    if (!b || b.disabled || P.rec.active) return;
+    if (b.dataset.recmode === 'split' && isYtMode()) { toast('유튜브 모드에서는 내 모습만 녹화돼요.'); return; }
+    P.recMode = b.dataset.recmode;
+    applyRecModeUI();
+  });
 
   // 녹화
   $('btnRecord').addEventListener('click', onRecordClick);
@@ -1876,6 +2014,9 @@ function bindPractice() {
 }
 
 function bindEditor() {
+  edVideo().addEventListener('seeked', () => {
+    if (E.loopSeeking) { E.loopSeeking = false; clearTimeout(E.loopTimer); }
+  });
   $('btnEmptyPractice').addEventListener('click', () => showTab('practice'));
   $('btnEmptyLoad').addEventListener('click', () => $('edLoadInput').click());
   $('btnEdLoad').addEventListener('click', () => $('edLoadInput').click());
@@ -1887,23 +2028,6 @@ function bindEditor() {
 
   // 미리보기 컨트롤
   $('edPlay').addEventListener('click', () => edPlayToggle());
-  $('edCompareToggle').addEventListener('click', () => {
-    if (!E.loaded) return;
-    E.compare = !E.compare;
-    $('edCompareToggle').setAttribute('aria-pressed', E.compare ? 'true' : 'false');
-    const showCmp = E.compare && !!E.demoUrl;
-    $('edCompare').hidden = !showCmp;
-    $('edCompareEmpty').hidden = !(E.compare && !E.demoUrl);
-    if (showCmp) {
-      const dm = edDemo();
-      if (!dm.getAttribute('src')) { dm.src = E.demoUrl; try { dm.load(); } catch (e) { /* ignore */ } }
-      dm.muted = (E.audioMode !== 'demo');
-      dm.playbackRate = E.speed;
-      resyncMonitors(E.playhead);
-    } else {
-      edDemo().pause();
-    }
-  });
   $('edFlipToggle').addEventListener('click', () => {
     if (!E.loaded) return;
     E.flip = !E.flip;
@@ -1992,7 +2116,7 @@ function bindEditor() {
       return;
     }
     navigator.share({ files: [file], title: '태극권 연습' })
-      .then(() => toast('공유 창에서 ‘비디오 저장’을 누르면 사진첩에 저장됩니다.', 3600))
+      .then(() => toast('사진첩 저장이 완료됐어요!', 3600))
       .catch(err => {
         if (err && err.name === 'AbortError') return; // 사용자가 공유 창을 닫음
         if (err && err.name === 'NotAllowedError') {
@@ -2004,7 +2128,11 @@ function bindEditor() {
       });
   });
 
-  // 내보내기 모달 바깥 클릭으로 닫기 (진행 중이 아닐 때)
+  // 내보내기 모달 닫기 (✕ 버튼 · 바깥 클릭)
+  $('btnExportClose').addEventListener('click', () => {
+    if (E.exporting) { E.exportCancel = true; if (E.exportFinish) { try { E.exportFinish(); } catch (e) { /* ignore */ } } return; }
+    hideExportModal();
+  });
   $('exportModal').addEventListener('click', e => {
     if (e.target === $('exportModal') && !E.exporting) hideExportModal();
   });

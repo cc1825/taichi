@@ -27,7 +27,6 @@
   <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 20V5"/><path d="M4.5 8.5L8 5l3.5 3.5"/><path d="M16 4v15"/><path d="M12.5 15.5L16 19l3.5-3.5"/></symbol>
   <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.8"/><circle cx="6" cy="17.5" r="2.8"/><path d="M8.3 8.4L20 19"/><path d="M8.3 15.6L20 5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></symbol>
-  <symbol id="i-compare" viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/></symbol>
   <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
   <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2.4 2.6"/><path d="M9 6H5l4 4z"/><path d="M15 18h4l-4-4z"/><path d="M5 6v12h4"/><path d="M15 18h4V6h-4"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></symbol>
@@ -153,12 +152,19 @@
       <label class="check"><input type="checkbox" id="chkCountdown" checked><span>카운트다운 3·2·1</span></label>
       <label class="check"><input type="checkbox" id="chkDemoSound" checked><span>시범 소리</span></label>
       <button class="btn toggle" id="btnMic" aria-pressed="false"><svg class="ic"><use href="#i-mic"/></svg><span id="micLabel">마이크 꺼짐</span></button>
-      <button class="btn ghost" id="btnCamEnable2"><svg class="ic"><use href="#i-camera"/></svg>카메라 켜기</button>
+      <button class="btn toggle" id="btnCamEnable2" aria-pressed="false"><svg class="ic"><use href="#i-camera"/></svg><span id="camBtnLabel">카메라 켜기</span></button>
     </div>
     <div class="rec-line">
       <button class="rec-btn" id="btnRecord"><span class="rec-circle"></span><span>녹화 시작</span></button>
       <button class="rec-btn is-stop" id="btnStop" hidden><span class="rec-square"></span><span>녹화 종료</span></button>
-      <span class="rec-hint" id="recHint">녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 시범 소리까지 함께 담겨요.</span>
+      <div class="rec-mode" role="group" aria-label="녹화 화면 구성">
+        <span class="rec-mode-label">녹화</span>
+        <div class="seg rec-seg" id="recModeSeg" role="group" aria-label="녹화 방식 선택">
+          <button type="button" data-recmode="self" aria-pressed="false">내 모습만</button>
+          <button type="button" data-recmode="split" class="is-active" aria-pressed="true">2분할 같이</button>
+        </div>
+      </div>
+      <span class="rec-hint" id="recHint">녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.</span>
       <button class="btn gold" id="btnGoEditor" hidden>편집 스튜디오에서 다듬기 →</button>
     </div>
   </div>
@@ -169,7 +175,7 @@
       <li><b>시범 선택</b> — 양식 24식·태극선 프리셋, 내 영상, 유튜브 링크 중에서 고릅니다.</li>
       <li><b>구도 맞추기</b> — <i>좌우 분할</i>과 <i>위치 바꾸기</i>로 시범과 내 모습을 원하는 방향으로 놓고, <i>거울 반전</i>으로 시범을 좌우 반전해 따라 하기 쉽게 만듭니다.</li>
       <li><b>구간 반복</b> — 어려운 동작은 A 지정·B 지정 후 <i>반복</i>을 켜고 0.5x·0.75x로 천천히 익힙니다.</li>
-      <li><b>녹화</b> — 녹화를 누르면 카운트다운 뒤 <i>시범 영상 + 내 모습</i>이 한 화면으로 녹화되고, 시범 영상 소리(음악·구령)도 함께 담깁니다.</li>
+      <li><b>녹화</b> — 녹화 방식을 <i>내 모습만</i> 또는 <i>2분할 같이</i> 고르고, 녹화를 누르면 카운트다운 뒤 선택한 화면으로 담기며 시범 영상 소리(음악·구령)도 함께 담깁니다.</li>
       <li><b>편집 · 저장</b> — 녹화가 끝나면 편집 스튜디오에서 앞뒤 자르기, 좌우 반전, 배속, 시범 소리·내 음악을 골라 내보냅니다.</li>
     </ol>
   </details>
@@ -225,17 +231,11 @@
         <div class="ed-preview-card">
           <div class="ed-stage" id="edStage">
             <video id="edVideo" playsinline webkit-playsinline preload="auto" muted></video>
-            <div class="ed-compare" id="edCompare" hidden>
-              <video id="edDemo" playsinline webkit-playsinline muted preload="auto"></video>
-              <span class="ed-compare-tag">시범</span>
-            </div>
-            <div class="ed-compare-empty" id="edCompareEmpty" hidden>유튜브 시범 영상은 비교 화면에서 재생할 수 없어요</div>
           </div>
           <div class="ed-preview-ctrl">
             <button class="ed-icbtn" id="edPlay" aria-label="재생"><svg class="ic"><use href="#i-play"/></svg></button>
             <span class="ed-time" id="edTime">0:00.0 / 0:00.0</span>
             <div class="ed-ctrl-right">
-              <button class="ed-chip" id="edCompareToggle" aria-pressed="false"><svg class="ic"><use href="#i-compare"/></svg>시범과 비교</button>
               <button class="ed-chip" id="edFlipToggle" aria-pressed="false"><svg class="ic"><use href="#i-flip"/></svg>좌우 반전</button>
               <div class="seg dark" id="edSpeedSeg" role="group" aria-label="미리보기 배속">
                 <button data-speed="0.5">0.5x</button>
@@ -330,10 +330,13 @@
 
   <audio id="edRecAudio" preload="auto"></audio>
   <audio id="edMusic" preload="auto" loop></audio>
+  <!-- 편집기 '시범 영상 소리 그대로' 오디오 소스(화면에는 보이지 않음) -->
+  <video id="edDemo" class="ed-hidden-audio" playsinline webkit-playsinline muted preload="auto" aria-hidden="true" tabindex="-1"></video>
 
   <!-- 내보내기 모달 -->
   <div class="modal" id="exportModal" hidden role="dialog" aria-modal="true" aria-labelledby="exportTitle">
     <div class="modal-card">
+      <button class="modal-close" id="btnExportClose" type="button" aria-label="닫기" title="닫기"><svg class="ic"><use href="#i-x"/></svg></button>
       <div id="exportProgressPane">
         <h3 id="exportTitle">영상을 내보내는 중…</h3>
         <div class="export-ring">
