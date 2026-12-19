@@ -56,6 +56,7 @@
     <button class="tab" id="tabGuide" data-tab="guide" role="tab" aria-selected="false"><span class="tab-ic">谱</span>동작 가이드</button>
     <button class="tab" id="tabEditor" data-tab="editor" role="tab" aria-selected="false"><span class="tab-ic">剪</span>편집 스튜디오<span class="ed-dot" id="editorDot" hidden></span></button>
   </nav>
+  <a class="lang-switch" href="zh/" hreflang="zh-CN" aria-label="중국어(간체) 버전으로 전환">中文</a>
 </header>
 
 <main id="main">
@@ -69,20 +70,19 @@
         <button class="chip is-active" id="preset24" data-preset="24"><span class="chip-cn">二十四式</span>양식 24식</button>
         <button class="chip" id="presetFan" data-preset="fan"><span class="chip-cn">太极扇</span>태극선(부채)</button>
         <button class="chip" id="btnOwnVideo"><svg class="ic"><use href="#i-upload"/></svg>내 영상 업로드</button>
-        <button class="chip" id="btnYtToggle"><svg class="ic"><use href="#i-youtube"/></svg>유튜브 링크</button>
+        <button class="chip" id="btnYtToggle"><svg class="ic"><use href="#i-youtube"/></svg>영상 링크 (유튜브·비리비리)</button>
         <input type="file" id="ownVideoInput" accept="video/*" hidden>
-      </div>
-      <div class="source-meta">
-        <span class="mode-badge" id="modeBadge">프리셋</span>
-        <span class="source-name" id="sourceName">양식 24식 · 简化二十四式太极拳</span>
       </div>
     </div>
     <div class="yt-row" id="ytRow" hidden>
-      <input type="url" id="ytUrlInput" placeholder="유튜브 링크 붙여넣기 — https://youtu.be/… 또는 youtube.com/watch?v=…" autocomplete="off" spellcheck="false" inputmode="url">
+      <input type="url" id="ytUrlInput" placeholder="유튜브·비리비리 링크 붙여넣기 — https://youtu.be/… 또는 bilibili.com/video/BV…" autocomplete="off" spellcheck="false" inputmode="url">
       <button class="btn jade" id="btnYtAdd">불러오기</button>
     </div>
     <div class="notice amber" id="ytNotice" hidden>
-      <strong>유튜브 모드 안내</strong> — 유튜브는 보안 정책상 영상·소리를 브라우저로 직접 녹화할 수 없어요. 녹화하면 <b>내 카메라 화면만</b> 담기고, 시범 소리는 <b>마이크를 켜서 수음</b>하거나 <b>편집 스튜디오에서 음악을 입혀</b> 주세요.
+      <strong>유튜브 모드 안내</strong> — 유튜브는 보안 정책상 영상·소리를 브라우저로 직접 녹화할 수 없어요. 녹화하면 <b>내 카메라 화면만</b> 담기고, 시범 소리는 <b>마이크를 켜서 수음</b>하거나 <b>편집 스튜디오에서 음악을 입혀</b> 주세요. 배속·A–B 구간 반복은 그대로 쓸 수 있어요.
+    </div>
+    <div class="notice amber" id="biliNotice" hidden>
+      <strong>비리비리 모드 안내</strong> — 보안 정책상 영상·소리를 직접 녹화할 수 없고, 재생·배속·A–B 구간 반복은 <b>플레이어 안의 버튼</b>으로 조작해요. 녹화하면 <b>내 카메라 화면만</b> 담기고, 소리는 <b>마이크를 켜서 수음</b>하거나 <b>편집 스튜디오에서 음악을 입혀</b> 주세요.
     </div>
     <div class="notice" id="customNotice" hidden>
       <strong>내 영상 모드</strong> — 불러온 영상의 소리도 녹화에 함께 담겨요. (브라우저가 재생할 수 있는 MP4 · MOV · WebM)
@@ -172,7 +172,7 @@
   <details class="paper guide-strip">
     <summary>처음이신가요? — 3분 사용 안내</summary>
     <ol>
-      <li><b>시범 선택</b> — 양식 24식·태극선 프리셋, 내 영상, 유튜브 링크 중에서 고릅니다.</li>
+      <li><b>시범 선택</b> — 양식 24식·태극선 프리셋, 내 영상, 영상 링크(유튜브·비리비리) 중에서 고릅니다.</li>
       <li><b>구도 맞추기</b> — <i>좌우 분할</i>과 <i>위치 바꾸기</i>로 시범과 내 모습을 원하는 방향으로 놓고, <i>거울 반전</i>으로 시범을 좌우 반전해 따라 하기 쉽게 만듭니다.</li>
       <li><b>구간 반복</b> — 어려운 동작은 A 지정·B 지정 후 <i>반복</i>을 켜고 0.5x·0.75x로 천천히 익힙니다.</li>
       <li><b>녹화</b> — 녹화 방식을 <i>내 모습만</i> 또는 <i>2분할 같이</i> 고르고, 녹화를 누르면 카운트다운 뒤 선택한 화면으로 담기며 시범 영상 소리(음악·구령)도 함께 담깁니다.</li>

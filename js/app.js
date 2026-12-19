@@ -6,6 +6,9 @@
 
 const $ = id => document.getElementById(id);
 const D = window.TAICHI_DATA || { principles:{items:[]}, forms:[], fan:[], breath:{boxes:[],list:[]} };
+const LANG = window.TAICHI_LANG === 'zh' ? 'zh' : 'ko';
+const ASSET_BASE = window.TAICHI_ASSET_BASE || '';
+const L = (ko, zh) => (LANG === 'zh' ? zh : ko);
 
 /* ───────────── 작은 유틸 ───────────── */
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -86,7 +89,7 @@ function extFromMime(m) {
   return '';
 }
 
-/* ───────────── 유튜브 ID 파싱 ───────────── */
+/* ───────────── 유튜브 · 비리비리 링크 파싱 ───────────── */
 function parseYouTubeId(raw) {
   const s = String(raw || '').trim();
   if (!s) return null;
@@ -101,12 +104,50 @@ function parseYouTubeId(raw) {
   return null;
 }
 
+function parseBilibili(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const BV = 'BV[0-9A-Za-z]{10}';
+  const bare = s.match(new RegExp('^(' + BV + ')$'));
+  if (bare) return { bvid: bare[1], page: 1 };
+  if (/(?:^|\/\/)(?:b23\.tv|bili2233\.cn)\//i.test(s)) return { short: true };
+  let u = null;
+  try { u = new URL(s.startsWith('//') ? 'https:' + s : s); } catch (e) { /* not url */ }
+  if (u) {
+    const host = u.hostname.toLowerCase();
+    if (/(^|\.)(b23\.tv|bili2233\.cn)$/.test(host)) return { short: true };
+    if (/(^|\.)bilibili\.com$/.test(host)) {
+      const qb = u.searchParams.get('bvid');
+      const m = u.pathname.match(new RegExp('\\/video\\/(' + BV + ')'));
+      const bvid = (qb && new RegExp('^' + BV + '$').test(qb)) ? qb : (m ? m[1] : null);
+      if (bvid) {
+        let page = parseInt(u.searchParams.get('page') || u.searchParams.get('p') || '1', 10);
+        if (!(page >= 1)) page = 1;
+        return { bvid, page };
+      }
+    }
+  }
+  // 프로토콜 없이 붙여넣은 bilibili 주소도 받아 준다.
+  if (/bilibili\.com/i.test(s)) {
+    const rawB = s.match(new RegExp('[?&]bvid=(' + BV + ')'));
+    const rawM = s.match(new RegExp('\\/video\\/(' + BV + ')'));
+    const bvid = rawB ? rawB[1] : (rawM ? rawM[1] : null);
+    if (bvid) {
+      const pm = s.match(/[?&](?:p|page)=(\d+)/);
+      let page = pm ? parseInt(pm[1], 10) : 1;
+      if (!(page >= 1)) page = 1;
+      return { bvid, page };
+    }
+  }
+  return null;
+}
+
 /* ═══════════════════════════════════════════════════════════════
    상태
    ═══════════════════════════════════════════════════════════════ */
 const PRESETS = {
-  '24': { cn: '二十四式', full: '양식 24식 · 简化二十四式太极拳', short: '양식 24식', url: 'videos/taichi_24.mp4' },
-  'fan': { cn: '太极扇', full: '태극선(부채) · 太极扇', short: '태극선(부채)', url: 'videos/taichi_fan.mp4' }
+  '24': { cn: '二十四式', full: L('양식 24식 · 简化二十四式太极拳', '二十四式 · 简化二十四式太极拳'), short: L('양식 24식', '24式太极拳'), url: ASSET_BASE + 'videos/taichi_24.mp4' },
+  'fan': { cn: '太极扇', full: L('태극선(부채) · 太极扇', '太极扇 · 太极功夫扇'), short: L('태극선(부채)', '太极扇'), url: ASSET_BASE + 'videos/taichi_fan.mp4' }
 };
 
 const P = {
@@ -116,6 +157,7 @@ const P = {
   ab: { a: null, b: null, on: false },
   countdown: true, demoAudible: true, micOn: false,
   yt: { id: null, player: null, ready: false, time: 0, duration: 0, state: -1 },
+  bili: { bvid: null, page: 1 },
   cam: { stream: null, on: false },
   audio: { ctx: null, dest: null, demoGain: null, micGain: null, demoSrc: null, micSrc: null, micStream: null },
   rec: { active: false, recorder: null, chunks: [], canvas: null, drawId: 0, timer: 0, startTs: 0, mime: '', ext: '', mode: 'split', W: 0, H: 0, sourceSnapshot: null },
@@ -144,7 +186,7 @@ let currentTab = 'practice';
 function showTab(tab) {
   if (!VIEWS[tab]) return;
   if (P.rec.active && tab !== 'practice') {
-    toast('녹화 중에는 화면을 옮길 수 없어요. 녹화를 먼저 종료해 주세요.');
+    toast(L('녹화 중에는 화면을 옮길 수 없어요. 녹화를 먼저 종료해 주세요.', '录制中无法切换画面，请先结束录制。'));
     return;
   }
   if (tab === currentTab) return;
@@ -201,11 +243,12 @@ function loadLocalSource(opts) {
   P.demoLabel = opts.full;
   P.demoCn = opts.cn;
   if (opts.preset) P.preset = opts.preset;
+  closeLinkRow();
   $('ytHolder').hidden = true;
   const v = demoVideo();
   v.hidden = false;
   resetAb();
-  setDemoPlaceholder('시범 영상을 준비하고 있어요…');
+  setDemoPlaceholder(L('시범 영상을 준비하고 있어요…', '正在准备示范视频…'));
   v.pause();
   v.src = opts.url;
   v.load();
@@ -224,14 +267,66 @@ function selectPreset(key) {
   loadLocalSource({ type: 'preset', preset: key, url: p.url, name: p.short, full: p.full, cn: p.cn });
 }
 
+function closeLinkRow() {
+  const row = $('ytRow');
+  if (row) row.hidden = true;
+  const btn = $('btnYtToggle');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
 function destroyYt() {
   if (P.yt.player) {
     try { P.yt.player.destroy(); } catch (e) { /* ignore */ }
   }
   P.yt = { id: null, player: null, ready: false, time: 0, duration: 0, state: -1 };
+  P.bili = { bvid: null, page: 1 };
   const holder = $('ytHolder');
   holder.hidden = true;
   holder.innerHTML = '<div id="ytPlayer"></div>';
+}
+
+function mountBiliFrame() {
+  if (!P.bili.bvid) return;
+  const holder = $('ytHolder');
+  holder.hidden = false;
+  const src = `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(P.bili.bvid)}&page=${P.bili.page}&autoplay=0`;
+  holder.innerHTML = `<div id="ytPlayer"><iframe src="${src}" title="Bilibili" allowfullscreen="true" scrolling="no" frameborder="0" allow="autoplay; fullscreen; picture-in-picture"></iframe></div>`;
+  const frame = holder.querySelector('iframe');
+  if (frame) {
+    frame.addEventListener('load', () => {
+      if (P.type === 'bilibili') {
+        $('demoPlaceholder').hidden = true;
+        $('demoPlaceholder').classList.remove('is-error');
+      }
+    });
+    frame.addEventListener('error', () => {
+      if (P.type === 'bilibili') setDemoPlaceholder(L('비리비리 플레이어를 불러오지 못했어요. 네트워크 연결을 확인해 주세요.', '无法加载哔哩哔哩播放器，请检查网络连接。'), true);
+    });
+  }
+}
+
+function loadBilibili(info) {
+  destroyYt();
+  P.type = 'bilibili';
+  P.bili = { bvid: info.bvid, page: info.page || 1 };
+  P.demoUrl = null;
+  P.demoLabel = 'Bilibili · ' + info.bvid + (P.bili.page > 1 ? ' P' + P.bili.page : '');
+  P.demoCn = 'B站';
+  P.name = 'Bilibili';
+  P.full = L('비리비리 영상 · ', '哔哩哔哩视频 · ') + info.bvid + (P.bili.page > 1 ? ' · P' + P.bili.page : '');
+  P.cn = 'B站';
+  const v = demoVideo();
+  v.pause();
+  v.removeAttribute('src');
+  v.load();
+  v.hidden = true;
+  setDemoPlaceholder(L('비리비리 플레이어를 불러오고 있어요…', '正在加载哔哩哔哩播放器…'));
+  mountBiliFrame();
+  resetAb();
+  updateSourceUI();
+  applyDemoMirror();
+  updateDemoProgress(0);
+  updatePlayUI();
 }
 
 let ytApiPromise = null;
@@ -255,7 +350,7 @@ async function loadYouTube(id) {
   P.yt.id = id;
   P.yt.ready = false; P.yt.state = -1; P.yt.time = 0; P.yt.duration = 0;
   P.demoUrl = null; P.demoLabel = 'YouTube · ' + id; P.demoCn = 'YouTube';
-  P.name = 'YouTube'; P.full = '유튜브 영상 · ' + id; P.cn = 'YouTube';
+  P.name = 'YouTube'; P.full = L('유튜브 영상 · ', 'YouTube 视频 · ') + id; P.cn = 'YouTube';
   const v = demoVideo();
   v.pause();
   v.removeAttribute('src');
@@ -263,7 +358,7 @@ async function loadYouTube(id) {
   v.hidden = true;
   $('ytHolder').hidden = false;
   $('ytHolder').innerHTML = '<div id="ytPlayer"></div>';
-  setDemoPlaceholder('유튜브 플레이어를 불러오고 있어요…');
+  setDemoPlaceholder(L('유튜브 플레이어를 불러오고 있어요…', '正在加载 YouTube 播放器…'));
   resetAb();
   updateSourceUI();
   updateDemoProgress(0);
@@ -271,7 +366,7 @@ async function loadYouTube(id) {
   try {
     await loadYtApi();
   } catch (e) {
-    setDemoPlaceholder('유튜브 플레이어를 불러오지 못했어요. 네트워크 연결을 확인해 주세요.', true);
+    setDemoPlaceholder(L('유튜브 플레이어를 불러오지 못했어요. 네트워크 연결을 확인해 주세요.', '无法加载 YouTube 播放器，请检查网络连接。'), true);
     return;
   }
   if (P.type !== 'youtube' || P.yt.id !== id) return; // 그 사이 다른 소스로 바뀜
@@ -297,12 +392,12 @@ async function loadYouTube(id) {
           updatePlayUI();
         },
         onError: () => {
-          setDemoPlaceholder('이 유튜브 영상은 재생할 수 없어요. 임베드가 허용된 영상인지 확인하거나 다른 링크를 넣어 보세요.', true);
+          setDemoPlaceholder(L('이 유튜브 영상은 재생할 수 없어요. 임베드가 허용된 영상인지 확인하거나 다른 링크를 넣어 보세요.', '该 YouTube 视频无法播放。请确认视频允许嵌入，或换一个链接。'), true);
         }
       }
     });
   } catch (e) {
-    setDemoPlaceholder('유튜브 플레이어를 시작하지 못했어요.', true);
+    setDemoPlaceholder(L('유튜브 플레이어를 시작하지 못했어요.', '无法启动 YouTube 播放器。'), true);
   }
 }
 
@@ -323,33 +418,22 @@ setInterval(() => {
 
 /* ── 소스 UI ── */
 function updateSourceUI() {
-  const badge = $('modeBadge');
-  badge.className = 'mode-badge';
-  let badgeText = '프리셋';
-  if (P.type === 'preset') {
-    badgeText = P.preset === 'fan' ? '프리셋 · 태극선(부채)' : '프리셋 · 양식 24식';
-  } else if (P.type === 'custom') {
-    badgeText = '내 영상 업로드';
-    badge.classList.add('is-upload');
-  } else if (P.type === 'youtube') {
-    badgeText = '유튜브 모드 · IFrame';
-    badge.classList.add('is-yt');
-  }
-  badge.textContent = badgeText;
-  $('sourceName').textContent = P.type === 'custom' ? P.full : P.full;
+  const embed = isEmbedMode();
   $('preset24').classList.toggle('is-active', P.type === 'preset' && P.preset === '24');
   $('presetFan').classList.toggle('is-active', P.type === 'preset' && P.preset === 'fan');
   $('btnOwnVideo').classList.toggle('is-active', P.type === 'custom');
-  $('btnYtToggle').classList.toggle('is-active', P.type === 'youtube');
+  $('btnYtToggle').classList.toggle('is-active', embed);
   $('ytNotice').hidden = P.type !== 'youtube';
+  $('biliNotice').hidden = P.type !== 'bilibili';
   $('customNotice').hidden = P.type !== 'custom';
   $('demoTagCn').textContent = P.cn;
+  document.body.classList.toggle('is-bili', P.type === 'bilibili');
   applyRecModeUI();
   $('btnYtToggle').setAttribute('aria-expanded', $('ytRow').hidden ? 'false' : 'true');
 }
 
 function effectiveRecMode() {
-  return (isYtMode() || P.recMode !== 'split') ? 'self' : 'split';
+  return (isEmbedMode() || P.recMode !== 'split') ? 'self' : 'split';
 }
 
 function applyRecModeUI() {
@@ -358,17 +442,19 @@ function applyRecModeUI() {
     const on = b.dataset.recmode === eff;
     b.classList.toggle('is-active', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    b.disabled = b.dataset.recmode === 'split' && isYtMode();
+    b.disabled = b.dataset.recmode === 'split' && isEmbedMode();
   });
   const hint = $('recHint');
   if (P.type === 'youtube') {
-    hint.textContent = '유튜브 모드예요. 녹화에는 내 카메라 화면만 담기고, 소리는 마이크를 켜서 수음하거나 편집기에서 음악을 입혀 주세요.';
+    hint.textContent = L('유튜브 모드예요. 녹화에는 내 카메라 화면만 담기고, 소리는 마이크를 켜서 수음하거나 편집기에서 음악을 입혀 주세요.', 'YouTube 模式下，录制时只会录下你的摄像头画面。声音请开麦克风收音，或在剪辑器中添加音乐。');
+  } else if (P.type === 'bilibili') {
+    hint.textContent = L('비리비리 모드예요. 재생·배속·구간 반복은 플레이어 안에서 조작하고, 녹화에는 내 카메라 화면만 담겨요. 소리는 마이크를 켜서 수음하거나 편집기에서 음악을 입혀 주세요.', 'B站 模式下，播放、倍速和循环请在播放器内操作，录制时只会录下你的摄像头画面。声音请开麦克风收音，或在剪辑器中添加音乐。');
   } else if (eff === 'self') {
-    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 녹화 영상에는 내 모습만 담기고 시범 소리도 함께 담겨요.';
+    hint.textContent = L('녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 녹화 영상에는 내 모습만 담기고 시범 소리도 함께 담겨요.', '按下录制后经过 3·2·1，示范视频开始播放；录制画面只包含你的身影，示范声音也会一起录入。');
   } else if (P.type === 'custom') {
-    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 내 영상과 내 모습이 2분할로 담기고, 영상 소리까지 함께 담겨요.';
+    hint.textContent = L('녹화 버튼을 누르면 3·2·1 뒤 내 영상과 내 모습이 2분할로 담기고, 영상 소리까지 함께 담겨요.', '按下录制后经过 3·2·1，我的视频和你的身影会以分屏一起录入，视频声音也会一起录下。');
   } else {
-    hint.textContent = '녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.';
+    hint.textContent = L('녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.', '按下录制后经过 3·2·1，示范视频和你的身影会以分屏一起录入，示范声音也会一起录下。');
   }
 }
 
@@ -381,6 +467,8 @@ function applyDemoMirror() {
 
 /* ── 재생 제어 ── */
 function isYtMode() { return P.type === 'youtube'; }
+function isBiliMode() { return P.type === 'bilibili'; }
+function isEmbedMode() { return isYtMode() || isBiliMode(); }
 function demoDuration() {
   if (isYtMode()) return P.yt.duration || 0;
   const d = demoVideo().duration;
@@ -452,13 +540,17 @@ function updatePlayUI() {
   playUiCache = playing;
   const btn = $('btnPlay');
   if (!btn) return;
-  btn.innerHTML = `<svg class="ic"><use href="#i-${playing ? 'pause' : 'play'}"/></svg><span id="btnPlayLabel">${playing ? '일시정지' : '연습 시작'}</span>`;
+  btn.innerHTML = `<svg class="ic"><use href="#i-${playing ? 'pause' : 'play'}"/></svg><span id="btnPlayLabel">${playing ? L('일시정지', '暂停') : L('연습 시작', '开始练习')}</span>`;
 }
 
 async function toggleDemoPlay(force) {
   ensureAudio();
+  if (isBiliMode()) {
+    toast(L('비리비리 영상은 플레이어 안의 버튼으로 재생해 주세요.', '请在哔哩哔哩播放器内点击播放。'));
+    return;
+  }
   if (isYtMode()) {
-    if (!P.yt.player || !P.yt.ready) { toast('유튜브 플레이어를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
+    if (!P.yt.player || !P.yt.ready) { toast(L('유튜브 플레이어를 준비하고 있어요. 잠시 후 다시 눌러 주세요.', 'YouTube 播放器正在准备中，请稍后再按一次。')); return; }
     const want = force !== undefined ? force : !(P.yt.state === 1);
     try { want ? P.yt.player.playVideo() : P.yt.player.pauseVideo(); } catch (e) { /* ignore */ }
   } else {
@@ -467,7 +559,7 @@ async function toggleDemoPlay(force) {
     if (want) {
       const dur = demoDuration();
       if (v.ended || (dur && v.currentTime >= dur - 0.08)) v.currentTime = 0;
-      try { await v.play(); } catch (e) { toast('재생을 시작할 수 없어요. 한 번 더 눌러 주세요.'); }
+      try { await v.play(); } catch (e) { toast(L('재생을 시작할 수 없어요. 한 번 더 눌러 주세요.', '无法开始播放，请再按一次。')); }
     } else {
       v.pause();
     }
@@ -477,6 +569,13 @@ async function toggleDemoPlay(force) {
 }
 
 function demoPause() {
+  if (isBiliMode()) {
+    // B站 iframe은 외부에서 재생을 멈출 수 없어, 플레이어를 다시 불러와 초기 상태로 돌린다.
+    if (P.bili.bvid) mountBiliFrame();
+    playUiCache = null;
+    updatePlayUI();
+    return;
+  }
   if (isYtMode()) {
     try { if (P.yt.player && P.yt.ready) P.yt.player.pauseVideo(); } catch (e) { /* ignore */ }
   } else {
@@ -532,13 +631,13 @@ function updateAbMarkers() {
   } else zone.hidden = true;
   const info = $('abInfo');
   if (!info) return;
-  if (a == null && b == null) info.textContent = 'A–B 반복 꺼짐';
-  else if (P.ab.on) info.textContent = `A–B 반복 켜짐 · ${fmtFine(a)} → ${fmtFine(b)}`;
-  else if (a != null && b != null) info.textContent = `A ${fmtFine(a)} → B ${fmtFine(b)} · 반복 대기`;
-  else if (a != null) info.textContent = `A ${fmtFine(a)} 지정됨 · B 지점을 지정하세요`;
-  else info.textContent = `B ${fmtFine(b)} 지정됨 · A 지점을 지정하세요`;
+  if (a == null && b == null) info.textContent = L('A–B 반복 꺼짐', 'A–B 循环关闭');
+  else if (P.ab.on) info.textContent = L(`A–B 반복 켜짐 · ${fmtFine(a)} → ${fmtFine(b)}`, `A–B 循环开启 · ${fmtFine(a)} → ${fmtFine(b)}`);
+  else if (a != null && b != null) info.textContent = L(`A ${fmtFine(a)} → B ${fmtFine(b)} · 반복 대기`, `A ${fmtFine(a)} → B ${fmtFine(b)} · 等待循环`);
+  else if (a != null) info.textContent = L(`A ${fmtFine(a)} 지정됨 · B 지점을 지정하세요`, `已设 A ${fmtFine(a)} · 请设定 B 点`);
+  else info.textContent = L(`B ${fmtFine(b)} 지정됨 · A 지점을 지정하세요`, `已设 B ${fmtFine(b)} · 请设定 A 点`);
   const tg = $('btnAbToggle');
-  tg.textContent = P.ab.on ? '반복 켜짐' : '반복 꺼짐';
+  tg.textContent = P.ab.on ? L('반복 켜짐', '循环开启') : L('반복 꺼짐', '循环关闭');
   tg.setAttribute('aria-pressed', P.ab.on ? 'true' : 'false');
 }
 
@@ -557,8 +656,8 @@ function setAbPoint(which) {
     ab.a = t;
     if (ab.b != null && ab.b <= t + 0.2) ab.b = null;
   } else {
-    if (ab.a == null) { toast('B 지점보다 A 지점을 먼저 지정해 주세요.'); return; }
-    if (t <= ab.a + 0.2) { toast('B 지점은 A 지점보다 뒤에 지정해 주세요.'); return; }
+    if (ab.a == null) { toast(L('B 지점보다 A 지점을 먼저 지정해 주세요.', '请先设定 A 点，再设定 B 点。')); return; }
+    if (t <= ab.a + 0.2) { toast(L('B 지점은 A 지점보다 뒤에 지정해 주세요.', 'B 点请设定在 A 点之后。')); return; }
     ab.b = t;
   }
   if (ab.a != null && ab.b != null && ab.b > ab.a) {
@@ -569,7 +668,7 @@ function setAbPoint(which) {
       const v = demoVideo();
       if (!v.paused && v.currentTime >= ab.b - 0.05) abReturnToA();
     }
-    toast(`A–B 구간 반복을 켰어요 · ${fmtFine(ab.a)} → ${fmtFine(ab.b)}`);
+    toast(L(`A–B 구간 반복을 켰어요 · ${fmtFine(ab.a)} → ${fmtFine(ab.b)}`, `已开启 A–B 区间循环 · ${fmtFine(ab.a)} → ${fmtFine(ab.b)}`));
   } else {
     ab.on = false;
     stopAbLoop();
@@ -622,15 +721,15 @@ function checkAbLoop(t) {
 }
 
 /* ── 카메라 ── */
-const CAM_PLACEHOLDER_HTML = '전면 카메라를 켜면<br>거울처럼 내 모습을 보며 따라 할 수 있어요';
+const CAM_PLACEHOLDER_HTML = L('전면 카메라를 켜면<br>거울처럼 내 모습을 보며 따라 할 수 있어요', '打开前置摄像头后，<br>就像照镜子一样看着自己跟练');
 
 function syncCamUI() {
   $('selfPlaceholder').hidden = P.cam.on;
-  $('camState').textContent = P.cam.on ? '켜짐' : '꺼짐';
+  $('camState').textContent = P.cam.on ? L('켜짐', '开启') : L('꺼짐', '关闭');
   $('camState').classList.toggle('on', P.cam.on);
   $('btnCamEnable2').disabled = false;
   $('btnCamEnable2').setAttribute('aria-pressed', P.cam.on ? 'true' : 'false');
-  $('camBtnLabel').textContent = P.cam.on ? '카메라 끄기' : '카메라 켜기';
+  $('camBtnLabel').textContent = P.cam.on ? L('카메라 끄기', '关闭摄像头') : L('카메라 켜기', '打开摄像头');
 }
 
 function disableCamera() {
@@ -649,7 +748,7 @@ function disableCamera() {
 async function enableCamera() {
   if (P.cam.on) return true;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    $('selfPlaceholder').querySelector('p').innerHTML = '이 브라우저에서는 카메라를 쓸 수 없어요.';
+    $('selfPlaceholder').querySelector('p').innerHTML = L('이 브라우저에서는 카메라를 쓸 수 없어요.', '此浏览器无法使用摄像头。');
     syncCamUI();
     return false;
   }
@@ -671,8 +770,8 @@ async function enableCamera() {
   } catch (e) {
     P.cam.on = false;
     $('selfPlaceholder').querySelector('p').innerHTML = (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError'))
-      ? '카메라 권한이 필요해요.<br>브라우저 주소창의 카메라 아이콘에서 허용해 주세요.'
-      : '카메라를 켤 수 없어요.<br>다른 앱이 카메라를 쓰고 있지 않은지 확인해 주세요.';
+      ? L('카메라 권한이 필요해요.<br>브라우저 주소창의 카메라 아이콘에서 허용해 주세요.', '需要摄像头权限。<br>请在浏览器地址栏的摄像头图标中设为允许。')
+      : L('카메라를 켤 수 없어요.<br>다른 앱이 카메라를 쓰고 있지 않은지 확인해 주세요.', '无法打开摄像头。<br>请确认没有其他应用占用摄像头。');
     syncCamUI();
     return false;
   }
@@ -682,15 +781,15 @@ async function enableCamera() {
 function syncMicUI() {
   const btn = $('btnMic');
   btn.setAttribute('aria-pressed', P.micOn ? 'true' : 'false');
-  $('micLabel').textContent = P.micOn ? '마이크 켜짐' : '마이크 꺼짐';
+  $('micLabel').textContent = P.micOn ? L('마이크 켜짐', '麦克风开启') : L('마이크 꺼짐', '麦克风关闭');
 }
 
 async function setMic(on) {
   if (on) {
     if (P.micOn) return true;
     const a = ensureAudio();
-    if (!a || !a.dest) { toast('이 브라우저에서는 마이크 믹싱을 지원하지 않아요.'); syncMicUI(); return false; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('마이크를 쓸 수 없는 환경이에요.'); return false; }
+    if (!a || !a.dest) { toast(L('이 브라우저에서는 마이크 믹싱을 지원하지 않아요.', '此浏览器不支持麦克风混音。')); syncMicUI(); return false; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(L('마이크를 쓸 수 없는 환경이에요.', '当前环境无法使用麦克风。')); return false; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const src = a.ctx.createMediaStreamSource(stream);
@@ -698,10 +797,10 @@ async function setMic(on) {
       a.micStream = stream;
       a.micSrc = src;
       P.micOn = true;
-      toast('마이크가 켜졌어요. 녹화에 마이크 소리도 함께 담깁니다.');
+      toast(L('마이크가 켜졌어요. 녹화에 마이크 소리도 함께 담깁니다.', '麦克风已开启，录制时会同时录入麦克风声音。'));
     } catch (e) {
       P.micOn = false;
-      toast('마이크 권한을 얻지 못했어요.');
+      toast(L('마이크 권한을 얻지 못했어요.', '未能获得麦克风权限。'));
     }
   } else {
     const a = P.audio;
@@ -764,7 +863,7 @@ function drawPanelPlaceholder(g, x, y, w, h, text) {
   g.save();
   g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = '#8b8272';
-  g.font = '500 28px "Noto Sans KR", sans-serif';
+  g.font = '500 28px "Noto Sans KR", "Noto Sans SC", sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, x + w / 2, y + h / 2);
   g.restore();
@@ -776,7 +875,7 @@ function drawDemoPanel(g, x, y, w, h) {
   g.fillStyle = '#0b0d0a'; g.fillRect(x, y, w, h);
   const v = demoVideo();
   const drawn = v.readyState >= 2 && v.videoWidth && drawPanelVideo(g, v, x, y, w, h, P.mirror);
-  if (!drawn) drawPanelPlaceholder(g, x, y, w, h, '시범 영상');
+  if (!drawn) drawPanelPlaceholder(g, x, y, w, h, L('시범 영상', '示范视频'));
   g.restore();
 }
 
@@ -786,13 +885,13 @@ function drawSelfPanel(g, x, y, w, h) {
   g.fillStyle = '#10140f'; g.fillRect(x, y, w, h);
   const v = selfVideo();
   const drawn = P.cam.on && v.readyState >= 2 && v.videoWidth && drawPanelVideo(g, v, x, y, w, h, true);
-  if (!drawn) drawPanelPlaceholder(g, x, y, w, h, '카메라 꺼짐');
+  if (!drawn) drawPanelPlaceholder(g, x, y, w, h, L('카메라 꺼짐', '摄像头关闭'));
   g.restore();
 }
 
 function drawRecordFrame(g, W, H) {
   const snap = P.rec.sourceSnapshot || { type: P.type };
-  const selfOnly = P.rec.mode === 'self' || snap.type === 'youtube';
+  const selfOnly = P.rec.mode === 'self' || snap.type === 'youtube' || snap.type === 'bilibili';
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1;
@@ -862,10 +961,10 @@ async function onRecordClick() {
   if (P.rec.active) return;
   ensureAudio();
   const ok = await enableCamera();
-  if (!ok) { toast('녹화하려면 카메라 권한이 필요해요.'); return; }
-  if (isYtMode() && !P.micOn) {
+  if (!ok) { toast(L('녹화하려면 카메라 권한이 필요해요.', '录制需要摄像头权限。')); return; }
+  if (isEmbedMode() && !P.micOn) {
     await setMic(true);
-    if (!P.micOn) toast('마이크 없이 녹화돼요. 유튜브 소리는 편집기에서 음악으로 입힐 수 있어요.', 3600);
+    if (!P.micOn) toast(L('마이크 없이 녹화돼요. 외부 링크 영상 소리는 편집기에서 음악으로 입힐 수 있어요.', '未开麦克风录制。外部链接视频的声音可在剪辑器中添加音乐。'), 3600);
   }
   demoPause();
   if (P.countdown) await runCountdown();
@@ -874,10 +973,10 @@ async function onRecordClick() {
 
 function startRecording() {
   if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
-    toast('이 브라우저는 화면 녹화를 지원하지 않아요. 최신 Chrome · Safari를 써 주세요.', 3600);
+    toast(L('이 브라우저는 화면 녹화를 지원하지 않아요. 최신 Chrome · Safari를 써 주세요.', '此浏览器不支持画面录制，请使用最新版 Chrome · Safari。'), 3600);
     return;
   }
-  const isYt = isYtMode();
+  const isYt = isEmbedMode();
   const recMode = (isYt || P.recMode !== 'split') ? 'self' : 'split';
   const side = recMode === 'split' && P.split === 'side';
   let W, H;
@@ -905,7 +1004,7 @@ function startRecording() {
 
   let canvasStream;
   try { canvasStream = canvas.captureStream(30); }
-  catch (e) { toast('이 브라우저는 화면 녹화를 지원하지 않아요.'); return; }
+  catch (e) { toast(L('이 브라우저는 화면 녹화를 지원하지 않아요.', '此浏览器不支持画面录制。')); return; }
   const tracks = [...canvasStream.getVideoTracks()];
   if (P.audio.dest) tracks.push(...P.audio.dest.stream.getAudioTracks());
   if (!P.audio.dest && !isYt && typeof demoVideo().captureStream === 'function') {
@@ -922,7 +1021,7 @@ function startRecording() {
     if (mime) opts.mimeType = mime;
     rec = new MediaRecorder(stream, opts);
   } catch (e) {
-    toast('녹화를 시작할 수 없어요: ' + (e && e.message ? e.message : e));
+    toast(L('녹화를 시작할 수 없어요: ', '无法开始录制：') + (e && e.message ? e.message : e));
     return;
   }
   P.rec.recorder = rec;
@@ -932,7 +1031,7 @@ function startRecording() {
   P.rec.sourceSnapshot = { demoUrl: P.demoUrl, demoLabel: P.demoLabel, cn: P.cn, type: P.type, recMode };
   rec.ondataavailable = e => { if (e.data && e.data.size) P.rec.chunks.push(e.data); };
   rec.onstop = () => finalizeRecording();
-  rec.onerror = e => { console.warn('recorder error', e); toast('녹화 중 오류가 생겼어요.'); };
+  rec.onerror = e => { console.warn('recorder error', e); toast(L('녹화 중 오류가 생겼어요.', '录制过程中发生错误。')); };
 
   P.rec.active = true;
   P.rec.startTs = performance.now();
@@ -951,7 +1050,7 @@ function startRecording() {
     $('recTime').textContent = pad2(Math.floor(s / 60)) + ':' + pad2(Math.floor(s % 60));
   }, 250);
   syncRecordUI();
-  toggleDemoPlay(true);
+  if (!isBiliMode()) toggleDemoPlay(true);
 }
 
 function stopRecording() {
@@ -973,9 +1072,9 @@ function finalizeRecording() {
   const elapsed = Math.max(0.5, (performance.now() - P.rec.startTs) / 1000);
   syncRecordUI();
   const blob = new Blob(P.rec.chunks, { type: P.rec.mime || 'video/webm' });
-  if (!blob.size) { toast('녹화된 영상이 비어 있어요.'); return; }
+  if (!blob.size) { toast(L('녹화된 영상이 비어 있어요.', '录制的视频为空。')); return; }
   const ext = P.rec.ext || extFromMime(P.rec.mime) || 'webm';
-  const name = `태극권_연습_${todayStamp()}.${ext}`;
+  const name = `${L('태극권_연습', '太极练习')}_${todayStamp()}.${ext}`;
   const item = {
     blob, name, ext, mime: P.rec.mime, duration: elapsed,
     createdAt: new Date(), label: P.rec.sourceSnapshot ? P.rec.sourceSnapshot.cn : P.cn,
@@ -985,7 +1084,7 @@ function finalizeRecording() {
   syncRecordUI();
   openEditorWithRecording(item);
   showTab('editor');
-  toast('녹화 완료! 편집 스튜디오에서 다듬어 보세요.');
+  toast(L('녹화 완료! 편집 스튜디오에서 다듬어 보세요.', '录制完成！去剪辑工作室精修吧。'));
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1034,7 +1133,7 @@ async function loadEditorVideo(opts) {
   E.loaded = false;
   E.url = opts.url;
   E.blob = opts.blob || null;
-  E.name = opts.name || '영상';
+  E.name = opts.name || L('영상', '视频');
   E.ext = opts.ext || '';
   E.mime = opts.mime || '';
   E.isRecorded = !!opts.isRecorded;
@@ -1065,7 +1164,7 @@ async function loadEditorVideo(opts) {
 
   $('edEmpty').hidden = true;
   $('edStudio').hidden = false;
-  $('edSourceBadge').textContent = E.isRecorded ? '녹화 영상' : '불러온 영상';
+  $('edSourceBadge').textContent = E.isRecorded ? L('녹화 영상', '录制视频') : L('불러온 영상', '导入的视频');
   $('edFileName').textContent = E.name;
 
   await waitLoadedMetadata(v, 10000);
@@ -1110,15 +1209,15 @@ function openEditorWithRecording(item) {
 function openEditorWithFile(file) {
   if (!file) return;
   if (file.type && !file.type.startsWith('video/') && !/\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name)) {
-    toast('영상 파일(MP4 · MOV · WebM)을 선택해 주세요.');
+    toast(L('영상 파일(MP4 · MOV · WebM)을 선택해 주세요.', '请选择视频文件(MP4 · MOV · WebM)。'));
     return;
   }
   const url = URL.createObjectURL(file);
   const ext = (file.name.split('.').pop() || 'mp4').toLowerCase();
   showTab('editor');
   loadEditorVideo({ url, blob: file, name: file.name, ext, mime: file.type, duration: 0, isRecorded: false, snapshot: null })
-    .then(() => toast('영상을 불러왔어요. 이제 자르고 음악을 입혀 보세요.'))
-    .catch(() => toast('영상을 열지 못했어요. 다른 파일을 선택해 주세요.'));
+    .then(() => toast(L('영상을 불러왔어요. 이제 자르고 음악을 입혀 보세요.', '视频已导入，现在可以裁剪并添加音乐了。')))
+    .catch(() => toast(L('영상을 열지 못했어요. 다른 파일을 선택해 주세요.', '无法打开视频，请选择其他文件。')));
 }
 
 /* ── 썸네일 ── */
@@ -1172,19 +1271,19 @@ function updateEditorPlayUI() {
   const btn = $('edPlay');
   if (!btn) return;
   btn.innerHTML = `<svg class="ic"><use href="#i-${E.playing ? 'pause' : 'play'}"/></svg>`;
-  btn.setAttribute('aria-label', E.playing ? '일시정지' : '재생');
+  btn.setAttribute('aria-label', E.playing ? L('일시정지', '暂停') : L('재생', '播放'));
 }
 
 function updateEditorTimeUI() {
   if (!E.loaded) return;
   $('edTime').textContent = `${fmtFine(E.playhead)} / ${fmtFine(E.duration)}`;
-  $('tlTrimInfo').textContent = `${fmtFine(E.trimStart)} – ${fmtFine(E.trimEnd)} · 길이 ${fmtFine(E.trimEnd - E.trimStart)}`;
+  $('tlTrimInfo').textContent = `${fmtFine(E.trimStart)} – ${fmtFine(E.trimEnd)} · ${L('길이', '时长')} ${fmtFine(E.trimEnd - E.trimStart)}`;
   updateEditorMeta();
 }
 
 function updateEditorMeta() {
   const outLen = (E.trimEnd - E.trimStart) / (E.speed || 1);
-  $('edExportMeta').textContent = `길이 ${fmtFine(outLen)} · ${E.speed}x · 반전 ${E.flip ? '켜짐' : '꺼짐'}`;
+  $('edExportMeta').textContent = `${L('길이', '时长')} ${fmtFine(outLen)} · ${E.speed}x · ${L('반전', '翻转')} ${E.flip ? L('켜짐', '开') : L('꺼짐', '关')}`;
 }
 
 function edStartDemoAudio(t) {
@@ -1378,7 +1477,7 @@ function updateTimelineUI() {
   base.style.left = l + '%';
   base.style.width = Math.max(0.5, r - l) + '%';
   base.classList.toggle('is-gold', E.audioMode === 'music');
-  $('tlBaseLabel').textContent = E.audioMode === 'demo' ? '시범 영상 소리' : '녹음된 원음';
+  $('tlBaseLabel').textContent = E.audioMode === 'demo' ? L('시범 영상 소리', '示范视频原声') : L('녹음된 원음', '录制原声');
   const mus = $('tlMusic');
   if (E.music.loaded) {
     const st = clamp((E.trimStart + E.music.offset) / dur, 0, 0.999);
@@ -1404,7 +1503,7 @@ function updateTimelinePlayhead() {
 
 /* ── 음악 ── */
 function setMusicLoading(on) {
-  $('edMusicFile').textContent = on ? '음악을 읽는 중…' : ($('edMusicFile').textContent || '선택된 음악 없음');
+  $('edMusicFile').textContent = on ? L('음악을 읽는 중…', '正在读取音乐…') : ($('edMusicFile').textContent || L('선택된 음악 없음', '未选择音乐'));
 }
 
 function computePeaks(audioBuffer, bins) {
@@ -1460,7 +1559,7 @@ function drawMusicWave() {
 
 async function onMusicFile(file) {
   if (!file) return;
-  $('edMusicFile').textContent = '음악을 읽는 중…';
+  $('edMusicFile').textContent = L('음악을 읽는 중…', '正在读取音乐…');
   try {
     const buf = await file.arrayBuffer();
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -1482,11 +1581,11 @@ async function onMusicFile(file) {
     updateTimelineUI();
     updateEditorMeta();
     requestAnimationFrame(drawMusicWave);
-    toast(`음악을 불러왔어요 — ${file.name}`);
+    toast(L(`음악을 불러왔어요 — ${file.name}`, `已导入音乐 — ${file.name}`));
   } catch (e) {
     console.warn('music decode failed', e);
-    $('edMusicFile').textContent = E.music.loaded ? E.music.name : '선택된 음악 없음';
-    toast('이 오디오 파일은 읽을 수 없어요. MP3 · M4A · WAV 파일을 선택해 주세요.');
+    $('edMusicFile').textContent = E.music.loaded ? E.music.name : L('선택된 음악 없음', '未选择音乐');
+    toast(L('이 오디오 파일은 읽을 수 없어요. MP3 · M4A · WAV 파일을 선택해 주세요.', '无法读取此音频文件。请选择 MP3 · M4A · WAV 文件。'));
   }
 }
 
@@ -1499,19 +1598,19 @@ function syncAudioUI() {
   const note = $('edAudioNote');
   if (!E.demoUrl) {
     note.hidden = false;
-    note.textContent = '유튜브 시범 영상은 브라우저 보안 정책상 소리를 가져올 수 없어요. 녹음된 원음에 내 음악을 입혀 보세요.';
+    note.textContent = L('외부 링크(유튜브·비리비리) 시범 영상은 브라우저 보안 정책상 소리를 가져올 수 없어요. 녹음된 원음에 내 음악을 입혀 보세요.', '外部链接(YouTube·B站)示范视频受浏览器安全策略限制，无法获取声音。请在录制的原声上添加自己的音乐。');
   } else if (E.audioMode === 'music' && !E.music.loaded) {
     note.hidden = false;
-    note.textContent = '음악 파일(MP3 · M4A · WAV)을 선택하면 타임라인에 올라갑니다.';
+    note.textContent = L('음악 파일(MP3 · M4A · WAV)을 선택하면 타임라인에 올라갑니다.', '选择音乐文件(MP3 · M4A · WAV)后会显示在时间轴上。');
   } else {
     note.hidden = true;
   }
   const box = $('edMusicBox');
   box.classList.toggle('dim', E.audioMode !== 'music');
-  $('edMusicFile').textContent = E.music.loaded ? `${E.music.name} · ${fmtClock(E.music.duration)}` : '선택된 음악 없음';
+  $('edMusicFile').textContent = E.music.loaded ? `${E.music.name} · ${fmtClock(E.music.duration)}` : L('선택된 음악 없음', '未选择音乐');
   $('edOffset').max = String(Math.max(1, Math.floor(E.duration || 1)));
   $('edOffset').value = String(clamp(E.music.offset, 0, Number($('edOffset').max)));
-  $('edOffsetVal').textContent = (E.music.offset || 0).toFixed(1) + '초';
+  $('edOffsetVal').textContent = (E.music.offset || 0).toFixed(1) + L('초', '秒');
   $('edMusicVol').value = String(Math.round(E.musicVolume * 100));
   $('edMusicVolVal').textContent = Math.round(E.musicVolume * 100) + '%';
   $('edBaseVol').value = String(Math.round(E.baseVolume * 100));
@@ -1520,7 +1619,7 @@ function syncAudioUI() {
 
 function setAudioMode(mode) {
   if (!E.loaded) return;
-  if (mode === 'demo' && !E.demoUrl) { toast('유튜브 모드에서는 시범 소리를 가져올 수 없어요.'); syncAudioUI(); return; }
+  if (mode === 'demo' && !E.demoUrl) { toast(L('외부 링크 모드에서는 시범 소리를 가져올 수 없어요.', '外部链接模式下无法获取示范原声。')); syncAudioUI(); return; }
   E.audioMode = mode;
   edPause();
   syncAudioUI();
@@ -1529,7 +1628,7 @@ function setAudioMode(mode) {
     const dm = edDemo();
     if (!dm.getAttribute('src')) { dm.src = E.demoUrl; try { dm.load(); } catch (e) { /* ignore */ } }
   }
-  if (mode === 'music' && !E.music.loaded) toast('음악 파일을 선택해 주세요.');
+  if (mode === 'music' && !E.music.loaded) toast(L('음악 파일을 선택해 주세요.', '请选择音乐文件。'));
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1560,14 +1659,14 @@ function updateExportProgress(elapsed, total) {
 async function startExport() {
   if (!E.loaded || E.exporting) return;
   if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
-    toast('이 브라우저는 영상 내보내기를 지원하지 않아요. 최신 Chrome · Safari를 써 주세요.');
+    toast(L('이 브라우저는 영상 내보내기를 지원하지 않아요. 최신 Chrome · Safari를 써 주세요.', '此浏览器不支持视频导出，请使用最新版 Chrome · Safari。'));
     return;
   }
   const srcStart = E.trimStart, srcEnd = E.trimEnd, speed = E.speed || 1;
   const srcLen = srcEnd - srcStart;
-  if (srcLen < 0.4) { toast('내보내려면 구간이 너무 짧아요. 조금 더 길게 잡아 주세요.'); return; }
-  if (E.audioMode === 'demo' && !E.demoUrl) { toast('시범 소리를 가져올 수 없어요. 다른 오디오를 선택해 주세요.'); return; }
-  if (E.audioMode === 'music' && !E.music.loaded) { toast('음악 파일을 먼저 선택해 주세요.'); return; }
+  if (srcLen < 0.4) { toast(L('내보내려면 구간이 너무 짧아요. 조금 더 길게 잡아 주세요.', '要导出的区间太短了，请再拉长一些。')); return; }
+  if (E.audioMode === 'demo' && !E.demoUrl) { toast(L('시범 소리를 가져올 수 없어요. 다른 오디오를 선택해 주세요.', '无法获取示范原声，请选择其他音频。')); return; }
+  if (E.audioMode === 'music' && !E.music.loaded) { toast(L('음악 파일을 먼저 선택해 주세요.', '请先选择音乐文件。')); return; }
 
   edPause();
   E.exporting = true;
@@ -1575,7 +1674,7 @@ async function startExport() {
   E.exportFinish = null;
   showExportModal('progress');
   updateExportProgress(0, srcLen / speed);
-  $('exportSub').textContent = '타임라인을 차분히 렌더링하고 있어요. 화면을 유지해 주세요.';
+  $('exportSub').textContent = L('타임라인을 차분히 렌더링하고 있어요. 화면을 유지해 주세요.', '正在平稳渲染时间轴，请保持屏幕开启。');
 
   const outDur = srcLen / speed;
   const vw = E.width || edVideo().videoWidth || 720;
@@ -1706,12 +1805,12 @@ async function startExport() {
       E.exporting = false;
       E.exportCancel = false;
       hideExportModal();
-      toast('내보내기를 취소했어요.');
+      toast(L('내보내기를 취소했어요.', '已取消导出。'));
       return;
     }
     const outType = rec.mimeType || mime || 'video/webm';
     const blob = new Blob(chunks, { type: outType });
-    if (!blob.size) throw new Error('빈 파일이 생성되었어요');
+    if (!blob.size) throw new Error(L('빈 파일이 생성되었어요', '生成了空文件'));
     finalizeExport(blob, extFromMime(outType) || ext || 'webm', outDur);
   } catch (err) {
     console.warn('export failed', err);
@@ -1720,7 +1819,7 @@ async function startExport() {
     extras.forEach(el => { try { el.pause(); el.remove(); } catch (e) { /* ignore */ } });
     try { if (xctx) xctx.close(); } catch (e) { /* ignore */ }
     hideExportModal();
-    toast('내보내기에 실패했어요: ' + (err && err.message ? err.message : '알 수 없는 오류'), 3600);
+    toast(L('내보내기에 실패했어요: ', '导出失败：') + (err && err.message ? err.message : L('알 수 없는 오류', '未知错误')), 3600);
   }
 }
 
@@ -1746,7 +1845,7 @@ function finalizeExport(blob, ext, outDur) {
   E.exporting = false;
   E.exportCancel = false;
   const extFinal = ext === 'mp4' ? 'mp4' : 'webm';
-  const filename = `태극권_연습_${todayStamp()}.${extFinal}`;
+  const filename = `${L('태극권_연습', '太极练习')}_${todayStamp()}.${extFinal}`;
   const fileType = blob.type || (extFinal === 'mp4' ? 'video/mp4' : 'video/webm');
   let file = null;
   try { file = new File([blob], filename, { type: fileType }); } catch (e) { file = null; }
@@ -1764,8 +1863,8 @@ function finalizeExport(blob, ext, outDur) {
   a.classList.toggle('mint', !shareReady);
   a.classList.toggle('dark-ghost', shareReady);
   $('exportTip').textContent = shareReady
-    ? '사진첩에 저장을 누르면 공유 창이 열려요. 공유 창에서 ‘비디오 저장’을 누르면 사진첩에 저장됩니다.'
-    : '저장 버튼이 열리지 않으면 영상을 길게 눌러 ‘비디오 저장’을 선택하세요.';
+    ? L('사진첩에 저장을 누르면 공유 창이 열려요. 공유 창에서 ‘비디오 저장’을 누르면 사진첩에 저장됩니다.', '点击“保存到相册”会打开分享面板，在分享面板中选择“存储视频”即可保存到相册。')
+    : L('저장 버튼이 열리지 않으면 영상을 길게 눌러 ‘비디오 저장’을 선택하세요.', '如果没有弹出保存按钮，请长按视频并选择“存储视频”。');
   showExportModal('result');
   // PC 등 공유를 지원하지 않는 환경에서만 자동으로 한 번 내려받기 시도
   if (!shareReady) triggerDownload(E.resultUrl, filename);
@@ -1775,7 +1874,7 @@ function finalizeExport(blob, ext, outDur) {
   v.playbackRate = E.speed;
   try { v.currentTime = clamp(E.playhead, E.trimStart, E.trimEnd); } catch (e) { /* ignore */ }
   updateEditorPlayUI();
-  toast(shareReady ? '내보내기 완료! 사진첩에 저장을 눌러 주세요.' : '내보내기 완료! 파일로 저장했어요.');
+  toast(shareReady ? L('내보내기 완료! 사진첩에 저장을 눌러 주세요.', '导出完成！请点击“保存到相册”。') : L('내보내기 완료! 파일로 저장했어요.', '导出完成！已保存为文件。'));
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1876,10 +1975,10 @@ function bindPractice() {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.type && !file.type.startsWith('video/') && !/\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name)) { toast('영상 파일을 선택해 주세요.'); return; }
+    if (file.type && !file.type.startsWith('video/') && !/\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name)) { toast(L('영상 파일을 선택해 주세요.', '请选择视频文件。')); return; }
     const url = URL.createObjectURL(file);
-    loadLocalSource({ type: 'custom', url, name: file.name, full: file.name, cn: '내 영상' });
-    toast('내 영상을 불러왔어요. 바로 따라 연습해 보세요.');
+    loadLocalSource({ type: 'custom', url, name: file.name, full: file.name, cn: L('내 영상', '我的视频') });
+    toast(L('내 영상을 불러왔어요. 바로 따라 연습해 보세요.', '已导入我的视频，马上跟着练起来吧。'));
   });
 
   $('btnYtToggle').addEventListener('click', () => {
@@ -1888,13 +1987,28 @@ function bindPractice() {
     $('btnYtToggle').setAttribute('aria-expanded', row.hidden ? 'false' : 'true');
     if (!row.hidden) $('ytUrlInput').focus();
   });
-  const addYt = () => {
-    const id = parseYouTubeId($('ytUrlInput').value);
-    if (!id) { toast('유튜브 링크에서 영상 ID를 찾지 못했어요. youtu.be/… 또는 youtube.com/watch?v=… 형식을 넣어 주세요.', 3200); return; }
-    loadYouTube(id);
+  const addLink = () => {
+    const raw = $('ytUrlInput').value;
+    const bili = parseBilibili(raw);
+    if (bili && bili.short) {
+      toast(L('b23.tv 단축 링크는 여기서 펼칠 수 없어요. 브라우저에서 연 뒤 주소창의 bilibili.com/video/BV… 전체 주소를 복사해 붙여넣어 주세요.', 'b23.tv 短链无法在此展开。请在浏览器中打开后，复制地址栏里 bilibili.com/video/BV… 的完整地址粘贴到这里。'), 4600);
+      return;
+    }
+    if (bili) {
+      closeLinkRow();
+      loadBilibili(bili);
+      return;
+    }
+    const id = parseYouTubeId(raw);
+    if (id) {
+      closeLinkRow();
+      loadYouTube(id);
+      return;
+    }
+    toast(L('링크에서 영상 주소를 찾지 못했어요. 유튜브(youtu.be/…, youtube.com/watch?v=…) 또는 비리비리(bilibili.com/video/BV…) 전체 주소를 넣어 주세요.', '未从链接中找到视频地址。请输入 YouTube(youtu.be/…、youtube.com/watch?v=…) 或哔哩哔哩(bilibili.com/video/BV…) 的完整地址。'), 4600);
   };
-  $('btnYtAdd').addEventListener('click', addYt);
-  $('ytUrlInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addYt(); } });
+  $('btnYtAdd').addEventListener('click', addLink);
+  $('ytUrlInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLink(); } });
 
   // 시범 비디오 이벤트
   const v = demoVideo();
@@ -1915,7 +2029,7 @@ function bindPractice() {
   v.addEventListener('ended', () => { playUiCache = null; updatePlayUI(); });
   v.addEventListener('error', () => {
     if (isYtMode()) return;
-    setDemoPlaceholder('시범 영상을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', true);
+    setDemoPlaceholder(L('시범 영상을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', '无法加载示范视频，请稍后重试。'), true);
   });
   v.addEventListener('seeked', () => {
     const ab = P.ab;
@@ -1969,7 +2083,7 @@ function bindPractice() {
   $('btnAbToggle').addEventListener('click', () => {
     const ab = P.ab;
     const { a, b } = ab;
-    if (!(a != null && b != null && b > a)) { toast('A 지점과 B 지점을 먼저 지정해 주세요.'); return; }
+    if (!(a != null && b != null && b > a)) { toast(L('A 지점과 B 지점을 먼저 지정해 주세요.', '请先设定 A 点和 B 点。')); return; }
     ab.on = !ab.on;
     if (ab.on) {
       startAbLoop();
@@ -1994,7 +2108,7 @@ function bindPractice() {
   $('btnMic').addEventListener('click', () => setMic(!P.micOn));
   $('btnCamEnable').addEventListener('click', () => { enableCamera(); });
   $('btnCamEnable2').addEventListener('click', () => {
-    if (P.cam.on) { disableCamera(); toast('카메라를 껐어요.'); }
+    if (P.cam.on) { disableCamera(); toast(L('카메라를 껐어요.', '已关闭摄像头。')); }
     else enableCamera();
   });
 
@@ -2002,7 +2116,7 @@ function bindPractice() {
   $('recModeSeg').addEventListener('click', e => {
     const b = e.target.closest('button[data-recmode]');
     if (!b || b.disabled || P.rec.active) return;
-    if (b.dataset.recmode === 'split' && isYtMode()) { toast('유튜브 모드에서는 내 모습만 녹화돼요.'); return; }
+    if (b.dataset.recmode === 'split' && isEmbedMode()) { toast(L('외부 링크 모드에서는 내 모습만 녹화돼요.', '外部链接模式下只录下你的画面。')); return; }
     P.recMode = b.dataset.recmode;
     applyRecModeUI();
   });
@@ -2073,7 +2187,7 @@ function bindEditor() {
   });
   $('edOffset').addEventListener('input', e => {
     E.music.offset = clamp(parseFloat(e.target.value) || 0, 0, E.duration || 0);
-    $('edOffsetVal').textContent = E.music.offset.toFixed(1) + '초';
+    $('edOffsetVal').textContent = E.music.offset.toFixed(1) + L('초', '秒');
     updateTimelineUI();
     if (E.playing) resyncMonitors(E.playhead);
     else syncMonitorsQuiet(E.playhead);
@@ -2096,7 +2210,7 @@ function bindEditor() {
   $('btnExportCancel').addEventListener('click', () => {
     E.exportCancel = true;
     if (E.exportFinish) { try { E.exportFinish(); } catch (e) { /* ignore */ } }
-    $('exportSub').textContent = '취소하는 중…';
+    $('exportSub').textContent = L('취소하는 중…', '正在取消…');
   });
   $('btnExportAgain').addEventListener('click', () => hideExportModal());
   // iOS Safari에서는 navigator.share()를 클릭 핸들러 안에서 바로(await 없이) 호출해야 공유 창이 열린다.
@@ -2112,19 +2226,19 @@ function bindEditor() {
     } catch (e) { shared = false; }
     if (!shared) {
       triggerDownload(ex.url, ex.filename);
-      toast('이 브라우저는 공유를 지원하지 않아 파일로 다운로드했어요.', 3600);
+      toast(L('이 브라우저는 공유를 지원하지 않아 파일로 다운로드했어요.', '此浏览器不支持分享，已改为下载文件。'), 3600);
       return;
     }
-    navigator.share({ files: [file], title: '태극권 연습' })
-      .then(() => toast('사진첩 저장이 완료됐어요!', 3600))
+    navigator.share({ files: [file], title: L('태극권 연습', '太极练习') })
+      .then(() => toast(L('사진첩 저장이 완료됐어요!', '已保存到相册！'), 3600))
       .catch(err => {
         if (err && err.name === 'AbortError') return; // 사용자가 공유 창을 닫음
         if (err && err.name === 'NotAllowedError') {
-          toast('공유 창을 열 수 없어요. ‘💾 파일로 다운로드’를 눌러 주세요.', 4000);
+          toast(L('공유 창을 열 수 없어요. ‘💾 파일로 다운로드’를 눌러 주세요.', '无法打开分享面板。请点击“💾 下载文件”。'), 4000);
           return;
         }
         triggerDownload(ex.url, ex.filename);
-        toast('공유를 열지 못해 파일로 다운로드했어요.', 3600);
+        toast(L('공유를 열지 못해 파일로 다운로드했어요.', '未能打开分享，已改为下载文件。'), 3600);
       });
   });
 
@@ -2195,7 +2309,7 @@ function bindTimeline() {
       const dt = (e.clientX - drag.x0) / drag.laneW * E.duration;
       E.music.offset = clamp(drag.offset0 + dt, 0, Math.max(0, E.duration - 0.1));
       $('edOffset').value = E.music.offset.toFixed(1);
-      $('edOffsetVal').textContent = E.music.offset.toFixed(1) + '초';
+      $('edOffsetVal').textContent = E.music.offset.toFixed(1) + L('초', '秒');
     }
     updateTimelineUI();
     updateEditorTimeUI();
@@ -2228,7 +2342,7 @@ function bindTimeline() {
 function applySplitUI() {
   $('stageWrap').dataset.split = P.split;
   $('btnSplitOrient').setAttribute('aria-pressed', P.split === 'side' ? 'true' : 'false');
-  $('splitLabel').textContent = P.split === 'stack' ? '좌우 분할' : '위아래 분할';
+  $('splitLabel').textContent = P.split === 'stack' ? L('좌우 분할', '左右分屏') : L('위아래 분할', '上下分屏');
 }
 
 function init() {

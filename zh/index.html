@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#20241f">
+<title>太极练习 · 二十四式 · 太极扇 · 录制 · 剪辑</title>
+<meta name="description" content="对照二十四式和太极扇示范视频，用镜像摄像头跟练，连示范声音一起录下来，在类似剪映的剪辑工作室里裁剪、添加音乐并导出的太极练习网页应用。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@400;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-100 -100 200 200'%3E%3Ccircle r='96' fill='%23b23a2a'/%3E%3Cpath d='M0-70a70 70 0 0 1 0 140 35 35 0 0 0 0-70 35 35 0 0 1 0-70z' fill='%23f5efe0'/%3E%3Ccircle cy='-35' r='10' fill='%23f5efe0'/%3E%3Ccircle cy='35' r='10' fill='%23b23a2a'/%3E%3C/svg%3E">
+</head>
+<body data-tab="practice">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="4" width="5" height="16" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/></symbol>
+  <symbol id="i-youtube" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9.2l5 2.8-5 2.8z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h9A1.5 1.5 0 0 1 15 8.5v7A1.5 1.5 0 0 1 13.5 17h-9A1.5 1.5 0 0 1 3 15.5z"/><path d="M15 10.8l6-3.3v9l-6-3.3z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></symbol>
+  <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2.4 2.6"/><path d="M8.5 7L4 12l4.5 5z"/><path d="M15.5 7L20 12l-4.5 5z"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 20V5"/><path d="M4.5 8.5L8 5l3.5 3.5"/><path d="M16 4v15"/><path d="M12.5 15.5L16 19l3.5-3.5"/></symbol>
+  <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.8"/><circle cx="6" cy="17.5" r="2.8"/><path d="M8.3 8.4L20 19"/><path d="M8.3 15.6L20 5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2.4 2.6"/><path d="M9 6H5l4 4z"/><path d="M15 18h4l-4-4z"/><path d="M5 6v12h4"/><path d="M15 18h4V6h-4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></symbol>
+</svg>
+
+<div class="bg-art" aria-hidden="true">
+  <svg class="taiji-watermark" viewBox="-100 -100 200 200">
+    <circle r="93" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M0-90a90 90 0 0 1 0 180 45 45 0 0 0 0-90 45 45 0 0 1 0-90z" fill="currentColor"/>
+    <circle cy="-45" r="11" fill="var(--paper)"/>
+    <circle cy="45" r="11" fill="currentColor"/>
+  </svg>
+  <svg class="ink-mountains" viewBox="0 0 1440 300" preserveAspectRatio="none">
+    <path d="M0 220 C 120 150 190 190 290 140 C 380 95 440 170 540 150 C 650 128 710 60 820 120 C 900 165 980 110 1080 150 C 1190 195 1280 130 1440 175 L1440 300 L0 300 Z" fill="currentColor" opacity=".06"/>
+    <path d="M0 260 C 160 220 260 240 380 200 C 500 160 600 230 740 215 C 880 200 960 150 1100 205 C 1220 250 1330 215 1440 235 L1440 300 L0 300 Z" fill="currentColor" opacity=".08"/>
+  </svg>
+</div>
+
+<header class="topbar">
+  <a class="brand" href="#practice" id="brandHome" aria-label="太极练习 首页">
+    <span class="seal" aria-hidden="true"><i>太</i><i>极</i></span>
+    <span class="brand-text"><strong>太极练习</strong><em>太极拳 · 太极扇 练习</em></span>
+  </a>
+  <nav class="tabs" role="tablist" aria-label="切换画面">
+    <button class="tab is-active" id="tabPractice" data-tab="practice" role="tab" aria-selected="true"><span class="tab-ic">演</span>练习 · 录制</button>
+    <button class="tab" id="tabGuide" data-tab="guide" role="tab" aria-selected="false"><span class="tab-ic">谱</span>动作指南</button>
+    <button class="tab" id="tabEditor" data-tab="editor" role="tab" aria-selected="false"><span class="tab-ic">剪</span>剪辑工作室<span class="ed-dot" id="editorDot" hidden></span></button>
+  </nav>
+  <a class="lang-switch" href="../" hreflang="ko" aria-label="切换到韩语版本">한국어</a>
+</header>
+
+<main id="main">
+
+<!-- ════════════════════ 练习 · 录制 ════════════════════ -->
+<section id="viewPractice" class="view is-active" aria-label="练习与录制">
+
+  <div class="source-card paper">
+    <div class="source-row">
+      <div class="chips" role="group" aria-label="选择示范视频">
+        <button class="chip is-active" id="preset24" data-preset="24"><span class="chip-cn">二十四式</span>24式太极拳</button>
+        <button class="chip" id="presetFan" data-preset="fan"><span class="chip-cn">太极扇</span>太极功夫扇</button>
+        <button class="chip" id="btnOwnVideo"><svg class="ic"><use href="#i-upload"/></svg>上传我的视频</button>
+        <button class="chip" id="btnYtToggle"><svg class="ic"><use href="#i-youtube"/></svg>视频链接 (YouTube·B站)</button>
+        <input type="file" id="ownVideoInput" accept="video/*" hidden>
+      </div>
+    </div>
+    <div class="yt-row" id="ytRow" hidden>
+      <input type="url" id="ytUrlInput" placeholder="粘贴 YouTube 或哔哩哔哩链接 — https://youtu.be/… 或 bilibili.com/video/BV…" autocomplete="off" spellcheck="false" inputmode="url">
+      <button class="btn jade" id="btnYtAdd">加载</button>
+    </div>
+    <div class="notice amber" id="ytNotice" hidden>
+      <strong>YouTube 模式说明</strong> — 受浏览器安全策略限制，无法直接录制 YouTube 的视频和声音。录制时只会录下<b>我的摄像头画面</b>，示范声音请<b>打开麦克风收音</b>或在<b>剪辑工作室中添加音乐</b>。倍速和 A–B 区间循环仍可正常使用。
+    </div>
+    <div class="notice amber" id="biliNotice" hidden>
+      <strong>哔哩哔哩模式说明</strong> — 受安全策略限制，无法直接录制视频和声音，播放、倍速和 A–B 区间循环请在<b>播放器内的按钮</b>操作。录制时只会录下<b>我的摄像头画面</b>，声音请<b>打开麦克风收音</b>或在<b>剪辑工作室中添加音乐</b>。
+    </div>
+    <div class="notice" id="customNotice" hidden>
+      <strong>我的视频模式</strong> — 导入视频的声音也会一起录入。(浏览器可播放的 MP4 · MOV · WebM)
+    </div>
+  </div>
+
+  <div class="stage-wrap" id="stageWrap" data-split="stack" data-swap="false">
+    <div class="stage" id="stage">
+      <div class="panel panel-demo" id="panelDemo">
+        <video id="demoVideo" playsinline webkit-playsinline preload="auto"></video>
+        <div class="yt-holder" id="ytHolder" hidden><div id="ytPlayer"></div></div>
+        <div class="demo-placeholder" id="demoPlaceholder" hidden><span class="spinner"></span><p>正在准备示范视频…</p></div>
+        <div class="panel-tag">示范 <span class="tag-cn" id="demoTagCn">二十四式</span><span class="tag-mirror" id="demoMirrorTag" hidden>镜像翻转</span></div>
+      </div>
+      <div class="panel panel-self" id="panelSelf">
+        <video id="selfVideo" playsinline autoplay muted></video>
+        <div class="self-placeholder" id="selfPlaceholder">
+          <span class="placeholder-ring" aria-hidden="true"></span>
+          <p>打开前置摄像头后，<br>就像照镜子一样看着自己跟练</p>
+          <button class="btn jade sm" id="btnCamEnable"><svg class="ic"><use href="#i-camera"/></svg>打开摄像头</button>
+        </div>
+        <div class="panel-tag">我的画面 <span class="cam-state" id="camState">关闭</span></div>
+        <div class="rec-pill" id="recPill" hidden><i></i>REC <span id="recTime">00:00</span></div>
+      </div>
+      <div class="countdown" id="countdown" hidden>
+        <span class="count-ripple" aria-hidden="true"></span>
+        <span class="count-num" id="countNum">3</span>
+        <span class="count-label">调匀呼吸，放低姿势</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="paper progress-card">
+    <div class="progress-top">
+      <span class="progress-title">示范视频 <b id="demoTime">0:00 / 0:00</b></span>
+      <span class="ab-readout" id="abInfo">A–B 循环关闭</span>
+    </div>
+    <div class="progress-wrap" id="progressWrap">
+      <div class="ab-zone" id="abZone" hidden></div>
+      <input type="range" id="demoSeek" min="0" max="100" step="0.01" value="0" aria-label="示范视频进度">
+      <span class="ab-mark a" id="abMarkA" hidden>A</span>
+      <span class="ab-mark b" id="abMarkB" hidden>B</span>
+    </div>
+  </div>
+
+  <div class="paper control-card">
+    <div class="ctrl-line">
+      <button class="btn primary lg" id="btnPlay"><svg class="ic"><use href="#i-play"/></svg><span id="btnPlayLabel">开始练习</span></button>
+      <button class="btn ghost" id="btnRestart"><svg class="ic"><use href="#i-restart"/></svg>从头开始</button>
+      <div class="seg" id="speedSeg" role="group" aria-label="播放速度">
+        <button data-speed="0.5">0.5x</button>
+        <button data-speed="0.75">0.75x</button>
+        <button data-speed="1" class="is-active">1.0x</button>
+      </div>
+      <button class="btn toggle" id="btnDemoMirror" aria-pressed="false"><svg class="ic"><use href="#i-mirror"/></svg>镜像翻转</button>
+      <button class="btn toggle" id="btnSplitOrient" aria-pressed="false"><svg class="ic"><use href="#i-split"/></svg><span id="splitLabel">左右分屏</span></button>
+      <button class="btn toggle" id="btnSwap" aria-pressed="false"><svg class="ic"><use href="#i-swap"/></svg>交换位置</button>
+    </div>
+    <div class="ctrl-line secondary">
+      <div class="ab-group">
+        <span class="ab-label">A–B 区间循环</span>
+        <button class="btn ghost sm" id="btnSetA">指定 A</button>
+        <button class="btn ghost sm" id="btnSetB">指定 B</button>
+        <button class="btn toggle sm" id="btnAbToggle" aria-pressed="false">循环关闭</button>
+        <button class="btn ghost sm" id="btnAbClear">解除</button>
+      </div>
+      <label class="check"><input type="checkbox" id="chkCountdown" checked><span>倒计时 3·2·1</span></label>
+      <label class="check"><input type="checkbox" id="chkDemoSound" checked><span>示范声音</span></label>
+      <button class="btn toggle" id="btnMic" aria-pressed="false"><svg class="ic"><use href="#i-mic"/></svg><span id="micLabel">麦克风关闭</span></button>
+      <button class="btn toggle" id="btnCamEnable2" aria-pressed="false"><svg class="ic"><use href="#i-camera"/></svg><span id="camBtnLabel">打开摄像头</span></button>
+    </div>
+    <div class="rec-line">
+      <button class="rec-btn" id="btnRecord"><span class="rec-circle"></span><span>开始录制</span></button>
+      <button class="rec-btn is-stop" id="btnStop" hidden><span class="rec-square"></span><span>结束录制</span></button>
+      <div class="rec-mode" role="group" aria-label="录制画面构成">
+        <span class="rec-mode-label">录制</span>
+        <div class="seg rec-seg" id="recModeSeg" role="group" aria-label="选择录制方式">
+          <button type="button" data-recmode="self" aria-pressed="false">只录我</button>
+          <button type="button" data-recmode="split" class="is-active" aria-pressed="true">分屏同录</button>
+        </div>
+      </div>
+      <span class="rec-hint" id="recHint">按下录制按钮后经过 3·2·1，示范视频和你的身影会以分屏一起录入，示范声音也会一起录下。</span>
+      <button class="btn gold" id="btnGoEditor" hidden>去剪辑工作室精修 →</button>
+    </div>
+  </div>
+
+  <details class="paper guide-strip">
+    <summary>第一次使用？— 3分钟上手指南</summary>
+    <ol>
+      <li><b>选择示范</b> — 从24式太极拳·太极扇预设、我的视频、视频链接(YouTube·B站)中选择。</li>
+      <li><b>调整构图</b> — 用<i>左右分屏</i>和<i>交换位置</i>把示范和自己摆在想要的方向，再用<i>镜像翻转</i>把示范左右翻转，更方便跟练。</li>
+      <li><b>区间循环</b> — 遇到难的动作，指定 A、指定 B 后打开<i>循环</i>，用 0.5x·0.75x 慢慢练。</li>
+      <li><b>录制</b> — 选择<i>只录我</i>或<i>分屏同录</i>，按下录制后经过倒计时，按所选画面录入，示范视频的声音(音乐·口令)也会一起录下。</li>
+      <li><b>剪辑 · 保存</b> — 录制结束后在剪辑工作室里裁剪首尾、左右翻转、调整倍速，选择示范原声或自己的音乐后导出。</li>
+    </ol>
+  </details>
+</section>
+
+<!-- ════════════════════ 动作指南 ════════════════════ -->
+<section id="viewGuide" class="view" aria-label="动作指南" hidden>
+  <div class="guide-hero paper">
+    <div class="guide-hero-seal" aria-hidden="true">太极拳谱</div>
+    <div class="guide-hero-cn">简化二十四式太极拳 · 太极扇</div>
+    <h1>动作指南</h1>
+    <p>把汉字、拼音与 <b>腰 · 眼神 · 重心移动 · 呼吸</b> 的要点汇总在一处。练习前先看一遍吧。</p>
+    <div class="sub-switch" role="tablist" aria-label="指南类型">
+      <button class="is-active" data-guidetab="forms" id="guideTabForms" role="tab" aria-selected="true">24式太极拳 · 24个动作</button>
+      <button data-guidetab="fan" id="guideTabFan" role="tab" aria-selected="false">太极扇 · 基本功与呼吸</button>
+    </div>
+  </div>
+  <div id="guideForms" class="guide-pane">
+    <div class="paper guide-principles" id="principlesBox"></div>
+    <div class="form-grid" id="formList"></div>
+  </div>
+  <div id="guideFan" class="guide-pane" hidden></div>
+</section>
+
+<!-- ════════════════════ 剪辑工作室 ════════════════════ -->
+<section id="viewEditor" class="view" aria-label="剪辑工作室" hidden>
+
+  <div id="edEmpty" class="ed-empty">
+    <div class="ed-empty-ic"><svg class="ic"><use href="#i-scissors"/></svg></div>
+    <h2>还没有可剪辑的视频</h2>
+    <p>在练习画面完成录制后，会自动在这里打开。<br>也可以导入以前拍好的视频来裁剪、添加音乐。</p>
+    <div class="ed-empty-btns">
+      <button class="btn mint" id="btnEmptyPractice">去练习 · 录制</button>
+      <button class="btn dark-ghost" id="btnEmptyLoad">导入已有视频</button>
+    </div>
+  </div>
+
+  <div id="edStudio" hidden>
+    <div class="ed-topbar">
+      <div class="ed-file">
+        <span class="ed-badge" id="edSourceBadge">录制视频</span>
+        <span class="ed-filename" id="edFileName">—</span>
+      </div>
+      <div class="ed-topbtns">
+        <button class="btn dark-ghost" id="btnEdLoad"><svg class="ic"><use href="#i-upload"/></svg>导入已有视频</button>
+        <button class="btn mint" id="btnExport"><svg class="ic"><use href="#i-download"/></svg>导出</button>
+      </div>
+      <input type="file" id="edLoadInput" accept="video/*" hidden>
+    </div>
+
+    <div class="ed-grid">
+      <div class="ed-main">
+        <div class="ed-preview-card">
+          <div class="ed-stage" id="edStage">
+            <video id="edVideo" playsinline webkit-playsinline preload="auto" muted></video>
+          </div>
+          <div class="ed-preview-ctrl">
+            <button class="ed-icbtn" id="edPlay" aria-label="播放"><svg class="ic"><use href="#i-play"/></svg></button>
+            <span class="ed-time" id="edTime">0:00.0 / 0:00.0</span>
+            <div class="ed-ctrl-right">
+              <button class="ed-chip" id="edFlipToggle" aria-pressed="false"><svg class="ic"><use href="#i-flip"/></svg>左右翻转</button>
+              <div class="seg dark" id="edSpeedSeg" role="group" aria-label="预览倍速">
+                <button data-speed="0.5">0.5x</button>
+                <button data-speed="0.75">0.75x</button>
+                <button data-speed="1" class="is-active">1.0x</button>
+                <button data-speed="1.25">1.25x</button>
+                <button data-speed="1.5">1.5x</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ed-timeline-card">
+          <div class="tl-head">
+            <span class="tl-title">时间轴</span>
+            <span class="tl-triminfo" id="tlTrimInfo">0:00.0 – 0:00.0 · 时长 0:00.0</span>
+            <button class="ed-link" id="btnTrimReset">重置裁剪</button>
+          </div>
+          <div class="tl-body" id="tlBody">
+            <div class="tl-ruler" id="tlRuler"></div>
+            <div class="tl-track-row tl-video-row">
+              <div class="tl-track-label">视频</div>
+              <div class="tl-lane" id="tlVideoLane">
+                <div class="tl-film" id="tlFilm"></div>
+                <div class="tl-dim left" id="tlDimL"></div>
+                <div class="tl-dim right" id="tlDimR"></div>
+                <div class="tl-selection" id="tlSelection">
+                  <div class="tl-thumbs" id="tlThumbs"></div>
+                  <button class="trim-handle left" id="trimHandleL" aria-label="裁剪起点"><i></i></button>
+                  <button class="trim-handle right" id="trimHandleR" aria-label="裁剪终点"><i></i></button>
+                </div>
+              </div>
+            </div>
+            <div class="tl-track-row tl-audio-row">
+              <div class="tl-track-label">音频</div>
+              <div class="tl-lane" id="tlAudioLane">
+                <div class="tl-base-audio" id="tlBaseAudio"><span class="tl-base-label" id="tlBaseLabel">录制原声</span></div>
+                <div class="tl-music" id="tlMusic" hidden>
+                  <canvas id="tlMusicWave"></canvas>
+                  <span class="tl-music-name" id="tlMusicName">音乐</span>
+                </div>
+              </div>
+            </div>
+            <div class="tl-playhead" id="tlPlayhead"><span></span></div>
+          </div>
+          <div class="tl-foot">
+            <span><i class="dot mint"></i>将导出所选区间</span>
+            <span><i class="dot gold"></i>音乐块可左右拖动来调整起点</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="ed-side">
+        <div class="ed-panel">
+          <h3 class="ed-h">音频 · 音乐</h3>
+          <div class="ed-radios" id="edAudioModes">
+            <label class="ed-radio" id="lblAudDemo"><input type="radio" name="audMode" value="demo" id="audDemo"><span class="er-dot"></span><span class="er-text"><b>沿用示范视频原声</b><em>24式 · 太极扇 示范原声（音乐 · 口令）</em></span></label>
+            <label class="ed-radio"><input type="radio" name="audMode" value="rec" id="audRec" checked><span class="er-dot"></span><span class="er-text"><b>录制的原声</b><em>录制时一并录入的声音</em></span></label>
+            <label class="ed-radio"><input type="radio" name="audMode" value="music" id="audMusic"><span class="er-dot"></span><span class="er-text"><b>添加我的音乐文件</b><em>上传 MP3 · M4A · WAV</em></span></label>
+          </div>
+          <p class="ed-note" id="edAudioNote" hidden></p>
+
+          <div class="ed-music-box" id="edMusicBox">
+            <div class="ed-music-row">
+              <button class="btn dark-ghost sm" id="btnMusicPick"><svg class="ic"><use href="#i-music"/></svg>选择音乐文件</button>
+              <span class="ed-music-file" id="edMusicFile">未选择音乐</span>
+              <input type="file" id="musicInput" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" hidden>
+            </div>
+            <label class="ed-slider-row">
+              <span>音乐起始偏移 <b id="edOffsetVal">0.0秒</b></span>
+              <input type="range" id="edOffset" min="0" max="30" step="0.1" value="0">
+            </label>
+            <label class="ed-slider-row">
+              <span>音乐音量 <b id="edMusicVolVal">80%</b></span>
+              <input type="range" id="edMusicVol" min="0" max="150" step="1" value="80">
+            </label>
+          </div>
+
+          <label class="ed-slider-row base-vol">
+            <span>原声音量 <b id="edBaseVolVal">100%</b></span>
+            <input type="range" id="edBaseVol" min="0" max="150" step="1" value="100">
+          </label>
+
+          <div class="ed-export-box">
+            <div class="ed-export-meta" id="edExportMeta">时长 0:00.0 · 1.0x · 翻转 关</div>
+            <button class="btn mint wide" id="btnExport2"><svg class="ic"><use href="#i-download"/></svg>导出视频</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <audio id="edRecAudio" preload="auto"></audio>
+  <audio id="edMusic" preload="auto" loop></audio>
+  <!-- 剪辑器“沿用示范视频原声”的音频源(画面中不显示) -->
+  <video id="edDemo" class="ed-hidden-audio" playsinline webkit-playsinline muted preload="auto" aria-hidden="true" tabindex="-1"></video>
+
+</section>
+
+</main>
+
+  <!-- 导出弹窗 -->
+  <div class="modal" id="exportModal" hidden role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="modal-card">
+      <button class="modal-close" id="btnExportClose" type="button" aria-label="关闭" title="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+      <div id="exportProgressPane">
+        <h3 id="exportTitle">正在导出视频…</h3>
+        <div class="export-ring">
+          <svg viewBox="0 0 72 72"><circle class="ring-bg" cx="36" cy="36" r="30"/><circle class="ring-fg" id="exportRingFg" cx="36" cy="36" r="30"/></svg>
+          <b id="exportPct">0%</b>
+        </div>
+        <p class="export-sub" id="exportSub">正在平稳渲染时间轴，请保持屏幕开启。</p>
+        <div class="export-bar"><i id="exportBarFill"></i></div>
+        <div class="export-meta-row"><span id="exportElapsed">0:00</span><span id="exportTotal">0:00</span></div>
+        <button class="btn dark-ghost" id="btnExportCancel">取消</button>
+      </div>
+      <div id="exportResultPane" hidden>
+        <h3>导出完成</h3>
+        <div class="export-preview"><video id="exportResultVideo" controls playsinline></video></div>
+        <p class="export-filename" id="exportFileName">—</p>
+        <div class="export-actions">
+          <button class="btn mint" id="btnShare" hidden>📸 保存到相册</button>
+          <a class="btn dark-ghost" id="btnDownload" download>💾 下载文件</a>
+          <button class="btn dark-ghost" id="btnExportAgain">返回继续编辑</button>
+        </div>
+        <p class="export-tip" id="exportTip">如果没有弹出保存按钮，请长按视频并选择“存储视频”。</p>
+      </div>
+    </div>
+  </div>
+
+<footer class="site-foot">
+  <span>太极拳 24式 · 太极扇 练习 · 录像 · 编辑</span>
+  <span>全部记录仅在本设备内处理</span>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>window.TAICHI_LANG='zh';window.TAICHI_ASSET_BASE='../';</script>
+<script src="../js/data.zh.js" defer></script>
+<script src="../js/app.js" defer></script>
+</body>
+</html>

@@ -3,14 +3,19 @@
 양식 24식(简化二十四式太极拳)과 태극선(부채 태극권) 시범 영상을 보며 **전면 카메라 거울 화면**으로 따라 연습하고,
 **시범 영상 소리까지 함께 녹화**해 **캡컷(CapCut) 스타일 편집 스튜디오**에서 자르고 음악을 입혀 내보내는 정적 웹앱입니다.
 
-- 라이브: https://cc1825.github.io/taichi/
-- 구성: `index.html` · `css/style.css` · `js/data.js`(동작 가이드) · `js/app.js` · `videos/taichi_24.mp4`(27MB) · `videos/taichi_fan.mp4`(31MB)
+- 한국어판: https://cc1825.github.io/taichi/
+- 중국어(간체)판: https://cc1825.github.io/taichi/zh/ (`zh/index.html` · `js/data.zh.js`, CSS·`js/app.js`·영상은 `../`로 공유)
+- 헤더 오른쪽 `中文` / `한국어` 링크로 두 판을 오갈 수 있습니다.
+- 구성: `index.html` · `zh/index.html` · `css/style.css` · `js/data.js`(한국어 동작 가이드) · `js/data.zh.js`(중국어 동작 가이드) · `js/app.js` · `videos/taichi_24.mp4`(27MB) · `videos/taichi_fan.mp4`(31MB)
 - 외부 의존성 없음(YouTube IFrame API는 유튜브 링크 모드에서만 동적 로드). 모든 녹화·편집·내보내기는 기기 브라우저 안에서 처리됩니다.
 
 ## 화면
 
 1. **연습 · 녹화**
-   - 시범 선택: `양식 24식` · `태극선(부채)` 프리셋, `내 영상 업로드(video/*)`, `유튜브 링크`(Video ID 파싱 → IFrame 플레이어 · 모드 배지 표시)
+   - 시범 선택: `양식 24식` · `태극선(부채)` 프리셋, `내 영상 업로드(video/*)`, `영상 링크 (유튜브·비리비리)`
+     - 유튜브: `youtu.be/…`, `youtube.com/watch?v=…`, `/shorts/…`, `/embed/…`, `/live/…` → YouTube IFrame 플레이어(배속 · A–B 구간 반복 지원)
+     - 비리비리(B站): `bilibili.com/video/BV…`(및 `?p=2` 페이지), `player.bilibili.com/player.html?bvid=…` → `https://player.bilibili.com/player.html?bvid=…&page=…&autoplay=0` iframe 재생. `b23.tv` 단축 링크는 전체 주소를 넣도록 안내.
+     - 다른 프리셋·내 영상으로 전환하면 링크 입력창은 자동으로 닫힙니다. 상단 중복 요약 줄은 없고 선택된 프리셋 버튼이 강조됩니다.
    - 2분할 무대: 시범 + 전면 카메라 거울 화면 (위아래/좌우 전환, 위치 바꾸기, 거울 반전) · 카메라 켜기/끄기 토글(끄면 스트림 완전 해제)
    - 연습 컨트롤: 0.5x / 0.75x / 1.0x, 거울 반전, A–B 구간 반복(A 지정 → B 지정 시 바로 반복 켜짐 · 프레임 단위로 B를 감지해 A로 되감김), 3·2·1 카운트다운, 마이크 토글, 시범 소리 토글
    - 녹화 방식 선택: **`내 모습만`**(녹화 캔버스에 내 카메라 화면만 카메라 비율 그대로 담김, 화면에서는 시범 영상을 보며 따라 함) / **`2분할 같이`**(시범 + 내 모습을 위아래 또는 좌우로 clip 합성 · 패널 밖으로 영상이 넘치지 않는 contain 배치)
@@ -32,3 +37,5 @@
 ## 동작 메모
 - 카메라·마이크·화면 합성은 모두 로컬에서 처리되며 서버로 전송하지 않습니다.
 - 유튜브 모드: `youtu.be/…`, `youtube.com/watch?v=…`, `/shorts/…`, `/embed/…`, `/live/…` 모두 인식합니다.
+- 비리비리 모드: 퍼블릭 플레이어 iframe은 외부 스크립트로 시간·배속을 제어할 수 없어, 재생·배속·A–B 반복은 플레이어 안에서 조작하며 녹화에는 카메라 화면만 담깁니다.
+- 중국어판: 모든 한자는 간체(简体中文)만 사용하며 OpenCC `t2s` 대조로 번체 혼입 0건을 검증했습니다.
