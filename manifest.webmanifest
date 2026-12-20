@@ -1,0 +1,15 @@
+{
+  "name": "태극권 연습",
+  "short_name": "태극권 연습",
+  "description": "양식 24식과 태극선 시범 영상을 보며 거울 카메라로 따라 연습하고 녹화·편집하는 태극권 연습 앱.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5efe0",
+  "theme_color": "#20241f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

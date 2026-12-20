@@ -1,0 +1,15 @@
+{
+  "name": "太极练习",
+  "short_name": "太极练习",
+  "description": "对照二十四式和太极扇示范视频，用镜像摄像头跟练，连示范声音一起录下来，在类似剪映的剪辑工作室里裁剪、添加音乐并导出的太极练习网页应用。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5efe0",
+  "theme_color": "#20241f",
+  "icons": [
+    { "src": "../icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "../icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>태극권 연습 · 太极练习</title>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f8f2e4"/>
+      <stop offset="1" stop-color="#e9dfc9"/>
+    </linearGradient>
+    <linearGradient id="seal" x1="110" y1="90" x2="420" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c8483a"/>
+      <stop offset="1" stop-color="#962e20"/>
+    </linearGradient>
+    <filter id="sealShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#5a1a10" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#paper)"/>
+  <path d="M0 432 C 60 408 100 420 150 400 C 200 380 230 412 285 398 C 340 384 370 356 420 382 C 460 402 490 394 512 402 L512 512 L0 512 Z" fill="#23211c" opacity="0.09"/>
+  <g transform="rotate(-2 256 256)" filter="url(#sealShadow)">
+    <rect x="82" y="82" width="348" height="348" rx="64" fill="url(#seal)"/>
+    <rect x="99" y="99" width="314" height="314" rx="49" fill="none" stroke="#f9f1e1" stroke-opacity="0.30" stroke-width="10"/>
+  <circle cx="256" cy="256" r="118" fill="#f9f1e1"/>
+  <circle cx="256" cy="256" r="122" fill="none" stroke="#f9f1e1" stroke-width="8"/>
+  <path d="M256 138 A118 118 0 0 1 256 374 A59.0 59.0 0 0 0 256 256 A59.0 59.0 0 0 1 256 138 Z" fill="#2b2620"/>
+  <circle cx="256" cy="197.0" r="17.1" fill="#2b2620"/>
+  <circle cx="256" cy="315.0" r="17.1" fill="#f9f1e1"/>
+  </g>
+</svg>
