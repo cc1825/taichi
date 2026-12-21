@@ -153,14 +153,18 @@ const PRESETS = {
 const P = {
   preset: '24', type: 'preset', url: PRESETS['24'].url, name: PRESETS['24'].short, full: PRESETS['24'].full, cn: PRESETS['24'].cn,
   demoUrl: PRESETS['24'].url, demoLabel: PRESETS['24'].full, demoCn: PRESETS['24'].cn,
-  speed: 1, mirror: false, split: 'stack', swap: false, recMode: 'split',
+  speed: 1, mirror: false, split: 'stack', swap: false, recMode: 'split', recRatio: 'auto',
   ab: { a: null, b: null, on: false },
   countdown: true, demoAudible: true, micOn: false,
   yt: { id: null, player: null, ready: false, time: 0, duration: 0, state: -1 },
   bili: { bvid: null, page: 1 },
-  cam: { stream: null, on: false },
+  cam: { stream: null, on: false, facing: 'user' },
+  track: {
+    on: false, cx: 0.5, cy: 0.46, rawX: 0.5, rawY: 0.46, conf: 0, lowFrames: 0,
+    canvas: null, ctx: null, prev: null, bg: null, bgReady: false, last: 0, rafId: 0
+  },
   audio: { ctx: null, dest: null, demoGain: null, micGain: null, demoSrc: null, micSrc: null, micStream: null },
-  rec: { active: false, recorder: null, chunks: [], canvas: null, drawId: 0, timer: 0, startTs: 0, mime: '', ext: '', mode: 'split', W: 0, H: 0, sourceSnapshot: null },
+  rec: { active: false, recorder: null, chunks: [], canvas: null, drawId: 0, timer: 0, startTs: 0, mime: '', ext: '', mode: 'split', ratio: 'auto', trackOn: false, W: 0, H: 0, sourceSnapshot: null },
   recordings: []
 };
 
@@ -436,6 +440,58 @@ function effectiveRecMode() {
   return (isEmbedMode() || P.recMode !== 'split') ? 'self' : 'split';
 }
 
+/* ── 녹화 비율(가로 16:9 · 세로 9:16 · 자동) ── */
+const REC_RATIOS = ['16:9', '9:16', 'auto'];
+
+function computeRecSize(recMode) {
+  if (recMode === 'split') {
+    let side;
+    if (P.recRatio === '16:9') side = true;
+    else if (P.recRatio === '9:16') side = false;
+    else side = P.split === 'side';
+    return side ? { W: 1280, H: 720 } : { W: 720, H: 1280 };
+  }
+  if (P.recRatio === '16:9') return { W: 1280, H: 720 };
+  if (P.recRatio === '9:16') return { W: 720, H: 1280 };
+  // 자동: 카메라 영상 비율 그대로(긴 변 1280, 짝수 픽셀)
+  const sv = selfVideo();
+  const sw = sv.videoWidth || 0, sh = sv.videoHeight || 0;
+  if (sw && sh) {
+    const sc = 1280 / Math.max(sw, sh);
+    return {
+      W: Math.max(2, Math.round(sw * sc / 2) * 2),
+      H: Math.max(2, Math.round(sh * sc / 2) * 2)
+    };
+  }
+  return { W: 720, H: 1280 };
+}
+
+function applyRecRatioUI() {
+  const seg = $('recRatioSeg');
+  if (!seg) return;
+  seg.querySelectorAll('button[data-ratio]').forEach(b => {
+    const on = b.dataset.ratio === P.recRatio;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function savePrefs() {
+  try {
+    localStorage.setItem('taichi.recRatio', P.recRatio);
+    localStorage.setItem('taichi.trackOn', P.track.on ? '1' : '0');
+  } catch (e) { /* ignore */ }
+}
+
+function loadPrefs() {
+  try {
+    const r = localStorage.getItem('taichi.recRatio');
+    if (r && REC_RATIOS.includes(r)) P.recRatio = r;
+    const t = localStorage.getItem('taichi.trackOn');
+    if (t === '1') P.track.on = true;
+  } catch (e) { /* ignore */ }
+}
+
 function applyRecModeUI() {
   const eff = effectiveRecMode();
   $('recModeSeg').querySelectorAll('button[data-recmode]').forEach(b => {
@@ -447,15 +503,33 @@ function applyRecModeUI() {
   const hint = $('recHint');
   if (P.type === 'youtube') {
     hint.textContent = L('유튜브 모드예요. 녹화에는 내 카메라 화면만 담기고, 소리는 마이크를 켜서 수음하거나 편집기에서 음악을 입혀 주세요.', 'YouTube 模式下，录制时只会录下你的摄像头画面。声音请开麦克风收音，或在剪辑器中添加音乐。');
-  } else if (P.type === 'bilibili') {
-    hint.textContent = L('비리비리 모드예요. 재생·배속·구간 반복은 플레이어 안에서 조작하고, 녹화에는 내 카메라 화면만 담겨요. 소리는 마이크를 켜서 수음하거나 편집기에서 음악을 입혀 주세요.', 'B站 模式下，播放、倍速和循环请在播放器内操作，录制时只会录下你的摄像头画面。声音请开麦克风收音，或在剪辑器中添加音乐。');
-  } else if (eff === 'self') {
-    hint.textContent = L('녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 녹화 영상에는 내 모습만 담기고 시범 소리도 함께 담겨요.', '按下录制后经过 3·2·1，示范视频开始播放；录制画面只包含你的身影，示范声音也会一起录入。');
-  } else if (P.type === 'custom') {
-    hint.textContent = L('녹화 버튼을 누르면 3·2·1 뒤 내 영상과 내 모습이 2분할로 담기고, 영상 소리까지 함께 담겨요.', '按下录制后经过 3·2·1，我的视频和你的身影会以分屏一起录入，视频声音也会一起录下。');
-  } else {
-    hint.textContent = L('녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.', '按下录制后经过 3·2·1，示范视频和你的身影会以分屏一起录入，示范声音也会一起录下。');
+    return;
   }
+  if (P.type === 'bilibili') {
+    hint.textContent = L('비리비리 모드예요. 재생·배속·구간 반복은 플레이어 안에서 조작하고, 녹화에는 내 카메라 화면만 담겨요. 소리는 마이크를 켜서 수음하거나 편집기에서 음악을 입혀 주세요.', 'B站 模式下，播放、倍速和循环请在播放器内操作，录制时只会录下你的摄像头画面。声音请开麦克风收音，或在剪辑器中添加音乐。');
+    return;
+  }
+  const ratioTxt = P.recRatio === '16:9' ? L('가로 16:9', '横屏 16:9') : P.recRatio === '9:16' ? L('세로 9:16', '竖屏 9:16') : '';
+  let s;
+  if (eff === 'self') {
+    s = ratioTxt
+      ? L(`녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 녹화 영상에는 내 모습만 ${ratioTxt} 비율로 담기고 시범 소리도 함께 담겨요.`,
+          `按下录制后经过 3·2·1，示范视频开始播放；录制画面只包含你的身影，以${ratioTxt}比例保存，示范声音也会一起录入。`)
+      : L('녹화 버튼을 누르면 3·2·1 뒤 시범 영상이 재생되며, 녹화 영상에는 내 모습만 담기고 시범 소리도 함께 담겨요.', '按下录制后经过 3·2·1，示范视频开始播放；录制画面只包含你的身影，示范声音也会一起录入。');
+  } else if (ratioTxt) {
+    const lay = P.recRatio === '16:9' ? L('좌우 2분할', '左右分屏') : L('상하 2분할', '上下分屏');
+    s = P.type === 'custom'
+      ? L(`녹화 버튼을 누르면 3·2·1 뒤 내 영상과 내 모습이 ${ratioTxt} ${lay}로 담기고, 영상 소리까지 함께 담겨요.`,
+          `按下录制后经过 3·2·1，我的视频和你的身影会以${ratioTxt}${lay}一起录入，视频声音也会一起录下。`)
+      : L(`녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 ${ratioTxt} ${lay}로 담기고, 시범 소리까지 함께 담겨요.`,
+          `按下录制后经过 3·2·1，示范视频和你的身影会以${ratioTxt}${lay}一起录入，示范声音也会一起录下。`);
+  } else if (P.type === 'custom') {
+    s = L('녹화 버튼을 누르면 3·2·1 뒤 내 영상과 내 모습이 2분할로 담기고, 영상 소리까지 함께 담겨요.', '按下录制后经过 3·2·1，我的视频和你的身影会以分屏一起录入，视频声音也会一起录下。');
+  } else {
+    s = L('녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.', '按下录制后经过 3·2·1，示范视频和你的身影会以分屏一起录入，示范声音也会一起录下。');
+  }
+  if (P.track.on) s += L(' 🎯 자동 트래킹으로 내 모습을 화면 가운데에 유지해요.', ' 🎯 自动跟踪会把你的身影保持在画面中央。');
+  hint.textContent = s;
 }
 
 function applyDemoMirror() {
@@ -723,6 +797,17 @@ function checkAbLoop(t) {
 /* ── 카메라 ── */
 const CAM_PLACEHOLDER_HTML = L('전면 카메라를 켜면<br>거울처럼 내 모습을 보며 따라 할 수 있어요', '打开前置摄像头后，<br>就像照镜子一样看着自己跟练');
 
+function isSelfMirror() { return P.cam.facing !== 'environment'; }
+
+function updateCamFacingUI() {
+  const rear = P.cam.facing === 'environment';
+  $('panelSelf').classList.toggle('is-rear', rear);
+  const b = $('btnCamFlip');
+  if (b) {
+    b.title = rear ? L('전면 카메라로 전환', '切换到前置摄像头') : L('후면 카메라로 전환', '切换到后置摄像头');
+  }
+}
+
 function syncCamUI() {
   $('selfPlaceholder').hidden = P.cam.on;
   $('camState').textContent = P.cam.on ? L('켜짐', '开启') : L('꺼짐', '关闭');
@@ -730,9 +815,12 @@ function syncCamUI() {
   $('btnCamEnable2').disabled = false;
   $('btnCamEnable2').setAttribute('aria-pressed', P.cam.on ? 'true' : 'false');
   $('camBtnLabel').textContent = P.cam.on ? L('카메라 끄기', '关闭摄像头') : L('카메라 켜기', '打开摄像头');
+  if (!P.cam.on) resetTrackState();
+  updateCamFacingUI();
+  updateTrackOverlay();
 }
 
-function disableCamera() {
+function stopCameraStream() {
   if (P.cam.stream) {
     P.cam.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } });
   }
@@ -741,12 +829,16 @@ function disableCamera() {
   try { v.pause(); } catch (e) { /* ignore */ }
   try { v.srcObject = null; } catch (e) { /* ignore */ }
   P.cam.on = false;
+}
+
+function disableCamera() {
+  stopCameraStream();
   $('selfPlaceholder').querySelector('p').innerHTML = CAM_PLACEHOLDER_HTML;
   syncCamUI();
 }
 
-async function enableCamera() {
-  if (P.cam.on) return true;
+async function enableCamera(force) {
+  if (P.cam.on && !force) return true;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     $('selfPlaceholder').querySelector('p').innerHTML = L('이 브라우저에서는 카메라를 쓸 수 없어요.', '此浏览器无法使用摄像头。');
     syncCamUI();
@@ -754,7 +846,7 @@ async function enableCamera() {
   }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+      video: { facingMode: P.cam.facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
     });
     P.cam.stream = stream;
     const v = selfVideo();
@@ -765,7 +857,9 @@ async function enableCamera() {
       if (P.cam.stream === stream) { P.cam.stream = null; P.cam.on = false; syncCamUI(); }
     });
     P.cam.on = true;
+    resetTrackState();
     syncCamUI();
+    if (P.track.on) startTrackLoop();
     return true;
   } catch (e) {
     P.cam.on = false;
@@ -774,6 +868,33 @@ async function enableCamera() {
       : L('카메라를 켤 수 없어요.<br>다른 앱이 카메라를 쓰고 있지 않은지 확인해 주세요.', '无法打开摄像头。<br>请确认没有其他应用占用摄像头。');
     syncCamUI();
     return false;
+  }
+}
+
+async function flipCamera() {
+  if (P.rec.active) return;
+  const prev = P.cam.facing;
+  const next = prev === 'user' ? 'environment' : 'user';
+  const wasOn = P.cam.on;
+  P.cam.facing = next;
+  updateCamFacingUI();
+  resetTrackState();
+  if (wasOn) { stopCameraStream(); syncCamUI(); }
+  let ok = await enableCamera(true);
+  if (ok) {
+    toast(next === 'environment'
+      ? L('🔄 후면 카메라로 전환했어요.', '🔄 已切换到后置摄像头。')
+      : L('🔄 전면 카메라로 전환했어요.', '🔄 已切换到前置摄像头。'));
+    return;
+  }
+  if (wasOn) {
+    // 전환이 실패하면 원래 카메라로 되돌린다.
+    P.cam.facing = prev;
+    updateCamFacingUI();
+    ok = await enableCamera(true);
+    toast(L('이 기기에서는 카메라를 전환할 수 없어 원래 카메라로 되돌렸어요.', '此设备无法切换摄像头，已恢复原摄像头。'), 3200);
+  } else {
+    toast(L('카메라를 켜지 못했어요.', '未能打开摄像头。'));
   }
 }
 
@@ -813,6 +934,248 @@ async function setMic(on) {
 }
 
 /* ═══════════════════════════════════════════════════════════════
+   자동 인물/움직임 중앙 트래킹 (100% 로컬 순수 JS + Canvas, 외부 CDN 없음)
+   - 저해상도 분석 캔버스(긴 변 96px)에서 프레임 간 움직임 + 배경 대비 전경 + 피부색 가중 중심 계산
+   - EMA 스무딩 + 데드존 + 클램프 → 떨림 없이 대상 (cx, cy) 추적
+   ═══════════════════════════════════════════════════════════════ */
+const TRACK_ZOOM = 1.28;              // 트래킹 시 크롭 여유분(대상이 움직일 패닝 마진)
+const TRACK_HOME = { x: 0.5, y: 0.46 };
+const TRACK_AW_MAX = 96;              // 분석 캔버스 긴 변(px)
+
+function resetTrackState() {
+  const T = P.track;
+  T.cx = TRACK_HOME.x; T.cy = TRACK_HOME.y;
+  T.rawX = TRACK_HOME.x; T.rawY = TRACK_HOME.y;
+  T.conf = 0; T.lowFrames = 0; T.last = 0;
+  T.prev = null; T.bg = null; T.fgFrames = null; T.bgReady = false;
+}
+
+function isSkinTone(r, g, b) {
+  const y = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (y < 45) return false;
+  const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+  const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+  return cb >= 77 && cb <= 127 && cr >= 133 && cr <= 177;
+}
+
+function analyzeTrackFrame() {
+  const v = selfVideo();
+  const vw = v.videoWidth || 0, vh = v.videoHeight || 0;
+  if (!vw || !vh || v.readyState < 2) return;
+  const T = P.track;
+  const s = TRACK_AW_MAX / Math.max(vw, vh);
+  const aw = Math.max(24, Math.round(vw * s));
+  const ah = Math.max(24, Math.round(vh * s));
+  if (!T.canvas) {
+    T.canvas = document.createElement('canvas');
+    T.ctx = T.canvas.getContext('2d', { willReadFrequently: true });
+  }
+  if (T.canvas.width !== aw || T.canvas.height !== ah) {
+    T.canvas.width = aw; T.canvas.height = ah;
+    T.prev = null; T.bg = null; T.bgReady = false;
+  }
+  const c = T.ctx;
+  c.drawImage(v, 0, 0, aw, ah);
+  const data = c.getImageData(0, 0, aw, ah).data;
+  const n = aw * ah;
+  if (!T.prev || T.prev.length !== n) { T.prev = new Float32Array(n); T.bg = new Float32Array(n); T.fgFrames = new Uint16Array(n); }
+  const prev = T.prev, bg = T.bg, fgFrames = T.fgFrames;
+  // 첫 프레임은 기준 배경으로만 채운다.
+  if (!T.bgReady) {
+    for (let i = 0; i < n; i++) {
+      const p = i * 4;
+      const lum = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+      prev[i] = lum; bg[i] = lum;
+    }
+    T.bgReady = true;
+    return;
+  }
+  const m = 2;
+  let sumW = 0, sumX = 0, sumY = 0;
+  for (let y = m; y < ah - m; y++) {
+    const ny = (y + 0.5) / ah;
+    for (let x = m; x < aw - m; x++) {
+      const i = y * aw + x;
+      const p = i * 4;
+      const r = data[p], g = data[p + 1], b = data[p + 2];
+      const lum = (r * 77 + g * 150 + b * 29) >> 8;
+      const dPrev = Math.abs(lum - prev[i]);
+      const dBg = Math.abs(lum - bg[i]);
+      // 배경 모델: 평소 배경은 조명 변화에 맞춰 빠르게 적응하지만, 대상이 덮고 있는 동안(dBg 큼)에는 거의 얼어 둔다.
+      // → 대상이 지나간 뒤 원래 배경이 그대로 드러나 고스팅이 거의 생기지 않는다.
+      // 0.8초 이상 같은 자리에 멈춘 전경(카메라를 켤 때 이미 서 있던 사람 등)만 천천히 배경으로 흡수해 복구한다.
+      if (dPrev < 8) {
+        if (dBg <= 20) { bg[i] += (lum - bg[i]) * 0.06; if (fgFrames[i]) fgFrames[i] = 0; }
+        else {
+          if (fgFrames[i] < 65000) fgFrames[i]++;
+          if (fgFrames[i] > 24) bg[i] += (lum - bg[i]) * 0.05;
+        }
+      } else {
+        fgFrames[i] = 0;
+      }
+      prev[i] = lum;
+      let mot = (dPrev - 9) / 34;
+      if (mot <= 0) mot = 0; else if (mot > 1) mot = 1;
+      let fg = (dBg - 16) / 44;
+      if (fg <= 0) fg = 0; else if (fg > 1) fg = 1;
+      if (mot <= 0 && fg <= 0) continue;
+      let w = (mot > fg ? mot : fg) + 0.35 * (mot < fg ? mot : fg);
+      if (isSkinTone(r, g, b)) w *= 1.65;
+      // 화면 가장자리 픽셀은 약간 덜 신뢰
+      const bx = Math.min(x + 0.5, aw - x - 0.5) / aw;
+      const by = Math.min(y + 0.5, ah - y - 0.5) / ah;
+      const edge = Math.min(1, Math.min(bx, by) * 6 + 0.25);
+      w *= edge;
+      sumW += w; sumX += ((x + 0.5) / aw) * w; sumY += ny * w;
+    }
+  }
+  const cov = sumW / n;
+  T.conf = cov;
+  if (cov >= 0.004 && sumW > 0) {
+    T.lowFrames = 0;
+    const rx = clamp(sumX / sumW, 0.03, 0.97);
+    const ry = clamp(sumY / sumW, 0.03, 0.97);
+    T.rawX = rx; T.rawY = ry;
+    const dx = rx - T.cx, dy = ry - T.cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0.012) { // 데드존: 미세한 떨림은 무시
+      const alpha = dist > 0.28 ? 0.055 : 0.11; // 급격한 점프는 더 부드럽게 (EMA)
+      T.cx = clamp(T.cx + dx * alpha, 0, 1);
+      T.cy = clamp(T.cy + dy * alpha, 0, 1);
+    }
+  } else {
+    T.lowFrames++;
+    if (T.lowFrames > 45) { // 1.5초 이상 대상이 안 보이면 중앙으로 아주 천천히 복귀
+      T.cx += (TRACK_HOME.x - T.cx) * 0.012;
+      T.cy += (TRACK_HOME.y - T.cy) * 0.012;
+    }
+  }
+}
+
+function startTrackLoop() {
+  if (P.track.rafId) return;
+  const step = t => {
+    if (!P.track.on || !P.cam.on) { P.track.rafId = 0; updateTrackOverlay(); return; }
+    if (!P.track.last || t - P.track.last >= 30) {
+      P.track.last = t;
+      try { analyzeTrackFrame(); } catch (e) { /* ignore */ }
+    }
+    updateTrackOverlay();
+    P.track.rafId = requestAnimationFrame(step);
+  };
+  P.track.rafId = requestAnimationFrame(step);
+}
+
+function stopTrackLoop() {
+  if (P.track.rafId) { cancelAnimationFrame(P.track.rafId); P.track.rafId = 0; }
+}
+
+function syncTrackUI() {
+  const b = $('btnTrack');
+  if (!b) return;
+  b.setAttribute('aria-pressed', P.track.on ? 'true' : 'false');
+  $('trackState').textContent = P.track.on ? L('켜짐', '开启') : L('꺼짐', '关闭');
+  $('panelSelf').classList.toggle('tracking', P.track.on);
+  $('trackChip').hidden = !(P.track.on && P.cam.on);
+}
+
+function setTrack(on, opts) {
+  P.track.on = !!on;
+  resetTrackState();
+  if (P.track.on && P.cam.on) startTrackLoop();
+  else if (!P.track.on) stopTrackLoop();
+  syncTrackUI();
+  updateTrackOverlay();
+  applyRecModeUI();
+  savePrefs();
+  if (!opts || !opts.silent) {
+    toast(P.track.on
+      ? L('🎯 자동 트래킹을 켰어요. 움직이는 나를 따라 화면이 부드럽게 중앙을 유지해요.', '🎯 已开启自动跟踪。画面会平滑跟随移动的你并保持居中。')
+      : L('자동 트래킹을 껐어요.', '已关闭自动跟踪。'));
+  }
+}
+
+/* 미리보기 패널 위에 "이렇게 잘려 녹화된다"는 크롭 프레임과 추적 중심을 그린다. */
+function updateTrackOverlay() {
+  const cv = $('trackOverlay');
+  if (!cv) return;
+  const panel = $('panelSelf');
+  const v = selfVideo();
+  const show = !!(P.track.on && P.cam.on && v.videoWidth && v.videoHeight);
+  cv.hidden = !show;
+  $('trackChip').hidden = !show;
+  if (!show) {
+    if (cv._drawn) {
+      try { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); } catch (e) { /* ignore */ }
+      cv._drawn = false;
+    }
+    return;
+  }
+  const pw = panel.clientWidth, ph = panel.clientHeight;
+  if (pw < 2 || ph < 2) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const cw = Math.round(pw * dpr), ch = Math.round(ph * dpr);
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, pw, ph);
+  const vw = v.videoWidth, vh = v.videoHeight;
+  const eff = effectiveRecMode();
+  let aspect;
+  if (eff === 'self') { const sz = computeRecSize('self'); aspect = sz.W / sz.H; }
+  else aspect = pw / ph;
+  const crop = getTrackCrop(vw, vh, aspect, P.track.cx, P.track.cy, TRACK_ZOOM);
+  // 미리보기 <video>는 object-fit:contain + (전면이면) 좌우 반전이라 그 좌표계로 옮긴다.
+  const sc = Math.min(pw / vw, ph / vh);
+  const dw = vw * sc, dh = vh * sc, dx = (pw - dw) / 2, dy = (ph - dh) / 2;
+  const mirror = isSelfMirror();
+  const mx = u => dx + (mirror ? (1 - u) : u) * dw;
+  const xA = mx(crop.x / vw), xB = mx((crop.x + crop.w) / vw);
+  const rx0 = Math.min(xA, xB), rx1 = Math.max(xA, xB);
+  const ry0 = dy + (crop.y / vh) * dh, ry1 = dy + ((crop.y + crop.h) / vh) * dh;
+  // 크롭 바깥은 어둡게
+  g.fillStyle = 'rgba(8,10,8,.5)';
+  g.fillRect(0, 0, pw, ry0);
+  g.fillRect(0, ry1, pw, ph - ry1);
+  g.fillRect(0, ry0, rx0, ry1 - ry0);
+  g.fillRect(rx1, ry0, pw - rx1, ry1 - ry0);
+  // 크롭 프레임(점선 + 모서리)
+  const fw = rx1 - rx0, fh = ry1 - ry0;
+  g.save();
+  g.strokeStyle = 'rgba(236,208,150,.92)';
+  g.lineWidth = 1.5;
+  g.setLineDash([7, 5]);
+  g.strokeRect(rx0 + 0.75, ry0 + 0.75, Math.max(0, fw - 1.5), Math.max(0, fh - 1.5));
+  g.setLineDash([]);
+  g.lineWidth = 2.4;
+  const k = Math.min(18, fw * 0.22, fh * 0.22);
+  g.beginPath();
+  g.moveTo(rx0, ry0 + k); g.lineTo(rx0, ry0); g.lineTo(rx0 + k, ry0);
+  g.moveTo(rx1 - k, ry0); g.lineTo(rx1, ry0); g.lineTo(rx1, ry0 + k);
+  g.moveTo(rx0, ry1 - k); g.lineTo(rx0, ry1); g.lineTo(rx0 + k, ry1);
+  g.moveTo(rx1 - k, ry1); g.lineTo(rx1, ry1); g.lineTo(rx1, ry1 - k);
+  g.stroke();
+  g.restore();
+  // 추적 중심점
+  const tx = mx(P.track.cx), ty = dy + P.track.cy * dh;
+  const pulse = 1 + 0.16 * Math.sin(performance.now() / 260);
+  g.save();
+  g.strokeStyle = 'rgba(255,255,255,.92)';
+  g.lineWidth = 1.6;
+  g.beginPath(); g.arc(tx, ty, 11 * pulse, 0, Math.PI * 2); g.stroke();
+  g.beginPath();
+  g.moveTo(tx - 17, ty); g.lineTo(tx - 7, ty);
+  g.moveTo(tx + 7, ty); g.lineTo(tx + 17, ty);
+  g.moveTo(tx, ty - 17); g.lineTo(tx, ty - 7);
+  g.moveTo(tx, ty + 7); g.lineTo(tx, ty + 17);
+  g.stroke();
+  g.fillStyle = '#ffd98a';
+  g.beginPath(); g.arc(tx, ty, 3.4, 0, Math.PI * 2); g.fill();
+  g.restore();
+  cv._drawn = true;
+}
+
+/* ═══════════════════════════════════════════════════════════════
    녹화
    ═══════════════════════════════════════════════════════════════ */
 function roundRectHelper(g, x, y, w, h, r) {
@@ -835,6 +1198,41 @@ function drawCover(g, el, x, y, w, h, flip) {
     g.drawImage(el, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
   }
   g.restore();
+}
+
+/* 대상 (cx, cy)를 중심으로 목표 비율(aspect)에 맞는 원본 크롭 사각형을 계산한다.
+   zoom>1이면 크롭 창이 작아져 대상이 움직일 여유(패닝 마진)가 생긴다. */
+function getTrackCrop(vw, vh, aspect, cx, cy, zoom) {
+  let cw, ch;
+  if (vw / vh > aspect) { ch = vh; cw = vh * aspect; }
+  else { cw = vw; ch = vw / aspect; }
+  const z = zoom && zoom > 1 ? zoom : 1;
+  cw /= z; ch /= z;
+  const tx = clamp(cx, 0, 1) * vw, ty = clamp(cy, 0, 1) * vh;
+  return {
+    x: clamp(tx - cw / 2, 0, vw - cw),
+    y: clamp(ty - ch / 2, 0, vh - ch),
+    w: cw, h: ch
+  };
+}
+
+/* 트래킹 크롭 창을 패널에 꽉 차게 그린다(대상이 중앙에 유지되는 패닝). */
+function drawTracked(g, el, x, y, w, h, flip, cx, cy, zoom) {
+  const vw = el.videoWidth || el.width || 0;
+  const vh = el.videoHeight || el.height || 0;
+  if (!vw || !vh) return false;
+  const c = getTrackCrop(vw, vh, w / h, cx, cy, zoom);
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  if (flip) {
+    g.translate(x + w, y);
+    g.scale(-1, 1);
+    g.drawImage(el, c.x, c.y, c.w, c.h, 0, 0, w, h);
+  } else {
+    g.drawImage(el, c.x, c.y, c.w, c.h, x, y, w, h);
+  }
+  g.restore();
+  return true;
 }
 
 /* 패널 안에 영상을 자르지 않고 전체가 보이도록(contain) 꽉 찬 비율로 그린다.
@@ -879,12 +1277,17 @@ function drawDemoPanel(g, x, y, w, h) {
   g.restore();
 }
 
-function drawSelfPanel(g, x, y, w, h) {
+function drawSelfPanel(g, x, y, w, h, fill) {
   g.save();
   g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = '#10140f'; g.fillRect(x, y, w, h);
   const v = selfVideo();
-  const drawn = P.cam.on && v.readyState >= 2 && v.videoWidth && drawPanelVideo(g, v, x, y, w, h, true);
+  let drawn = false;
+  if (P.cam.on && v.readyState >= 2 && v.videoWidth) {
+    if (P.track.on) drawn = drawTracked(g, v, x, y, w, h, isSelfMirror(), P.track.cx, P.track.cy, TRACK_ZOOM);
+    else if (fill) drawn = drawTracked(g, v, x, y, w, h, isSelfMirror(), TRACK_HOME.x, TRACK_HOME.y, 1);
+    else drawn = drawPanelVideo(g, v, x, y, w, h, isSelfMirror());
+  }
   if (!drawn) drawPanelPlaceholder(g, x, y, w, h, L('카메라 꺼짐', '摄像头关闭'));
   g.restore();
 }
@@ -900,7 +1303,8 @@ function drawRecordFrame(g, W, H) {
   g.fillRect(0, 0, W, H);
   g.restore();
   if (selfOnly) {
-    drawSelfPanel(g, 0, 0, W, H);
+    // 내 모습만: 선택한 비율(가로 16:9 · 세로 9:16 · 자동)의 캔버스를 빈 칸 없이 꽉 채워 담는다.
+    drawSelfPanel(g, 0, 0, W, H, true);
     return;
   }
   const stack = P.split === 'stack';
@@ -926,7 +1330,7 @@ function drawRecordFrame(g, W, H) {
 }
 
 function lockPractice(locked) {
-  document.querySelectorAll('.source-card .chip, #ownVideoInput, #btnYtAdd, #ytUrlInput, #btnSplitOrient, #btnSwap, #btnDemoMirror, #btnRestart, #speedSeg button, #btnSetA, #btnSetB, #btnAbToggle, #btnAbClear, #btnCamEnable2, #recModeSeg button').forEach(el => { el.disabled = locked; });
+  document.querySelectorAll('.source-card .chip, #ownVideoInput, #btnYtAdd, #ytUrlInput, #btnSplitOrient, #btnSwap, #btnDemoMirror, #btnRestart, #speedSeg button, #btnSetA, #btnSetB, #btnAbToggle, #btnAbClear, #btnCamEnable2, #recModeSeg button, #recRatioSeg button, #btnTrack, #btnCamFlip').forEach(el => { el.disabled = locked; });
   document.querySelectorAll('.source-card').forEach(el => el.classList.toggle('is-locked', locked));
 }
 
@@ -978,29 +1382,22 @@ function startRecording() {
   }
   const isYt = isEmbedMode();
   const recMode = (isYt || P.recMode !== 'split') ? 'self' : 'split';
-  const side = recMode === 'split' && P.split === 'side';
-  let W, H;
-  if (recMode === 'self') {
-    // 내 모습만: 카메라 영상 비율에 딱 맞춰 캔버스를 잡아 빈 칸 없이 전체를 담는다.
-    const sv = selfVideo();
-    const sw = sv.videoWidth || 0, sh = sv.videoHeight || 0;
-    if (sw && sh) {
-      const sc = 1280 / Math.max(sw, sh);
-      W = Math.max(2, Math.round(sw * sc / 2) * 2);
-      H = Math.max(2, Math.round(sh * sc / 2) * 2);
-    } else {
-      W = 720; H = 1280;
-    }
-  } else {
-    W = side ? 1280 : 720;
-    H = side ? 720 : 1280;
+  // 2분할에서 비율을 직접 고른 경우, 분할 방향을 비율에 맞춰 준다(가로 16:9 = 좌우 / 세로 9:16 = 상하).
+  if (recMode === 'split') {
+    if (P.recRatio === '16:9') P.split = 'side';
+    else if (P.recRatio === '9:16') P.split = 'stack';
+    applySplitUI();
   }
+  const { W, H } = computeRecSize(recMode);
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const g = canvas.getContext('2d');
   P.rec.canvas = canvas;
   P.rec.W = W; P.rec.H = H;
   P.rec.mode = recMode;
+  P.rec.ratio = P.recRatio;
+  P.rec.trackOn = P.track.on;
+  if (P.track.on) startTrackLoop();
 
   let canvasStream;
   try { canvasStream = canvas.captureStream(30); }
@@ -1028,7 +1425,7 @@ function startRecording() {
   P.rec.chunks = [];
   P.rec.mime = rec.mimeType || mime || '';
   P.rec.ext = extFromMime(P.rec.mime) || ext;
-  P.rec.sourceSnapshot = { demoUrl: P.demoUrl, demoLabel: P.demoLabel, cn: P.cn, type: P.type, recMode };
+  P.rec.sourceSnapshot = { demoUrl: P.demoUrl, demoLabel: P.demoLabel, cn: P.cn, type: P.type, recMode, ratio: P.recRatio, trackOn: P.track.on, W, H };
   rec.ondataavailable = e => { if (e.data && e.data.size) P.rec.chunks.push(e.data); };
   rec.onstop = () => finalizeRecording();
   rec.onerror = e => { console.warn('recorder error', e); toast(L('녹화 중 오류가 생겼어요.', '录制过程中发生错误。')); };
@@ -2061,7 +2458,15 @@ function bindPractice() {
   });
   $('btnSplitOrient').addEventListener('click', () => {
     P.split = P.split === 'stack' ? 'side' : 'stack';
+    // 2분할에서 비율을 직접 고른 상태라면 분할 방향에 맞춰 비율 표시를 갱신
+    if (P.recMode === 'split' && P.recRatio !== 'auto') {
+      P.recRatio = P.split === 'side' ? '16:9' : '9:16';
+      applyRecRatioUI();
+      savePrefs();
+    }
     applySplitUI();
+    applyRecModeUI();
+    updateTrackOverlay();
   });
   $('btnSwap').addEventListener('click', () => {
     P.swap = !P.swap;
@@ -2111,6 +2516,7 @@ function bindPractice() {
     if (P.cam.on) { disableCamera(); toast(L('카메라를 껐어요.', '已关闭摄像头。')); }
     else enableCamera();
   });
+  $('btnCamFlip').addEventListener('click', () => { if (!P.rec.active) flipCamera(); });
 
   // 녹화 방식 (내 모습만 / 2분할 같이)
   $('recModeSeg').addEventListener('click', e => {
@@ -2119,7 +2525,27 @@ function bindPractice() {
     if (b.dataset.recmode === 'split' && isEmbedMode()) { toast(L('외부 링크 모드에서는 내 모습만 녹화돼요.', '外部链接模式下只录下你的画面。')); return; }
     P.recMode = b.dataset.recmode;
     applyRecModeUI();
+    updateTrackOverlay();
   });
+
+  // 녹화 비율 (가로 16:9 / 세로 9:16 / 자동)
+  $('recRatioSeg').addEventListener('click', e => {
+    const b = e.target.closest('button[data-ratio]');
+    if (!b || b.disabled || P.rec.active) return;
+    P.recRatio = b.dataset.ratio;
+    // 2분할 같이: 비율 선택이 분할 방향(좌우 1280×720 / 상하 720×1280)과 바로 연결된다.
+    if (P.recMode === 'split' && P.recRatio !== 'auto') {
+      P.split = P.recRatio === '16:9' ? 'side' : 'stack';
+      applySplitUI();
+    }
+    applyRecRatioUI();
+    applyRecModeUI();
+    updateTrackOverlay();
+    savePrefs();
+  });
+
+  // 자동 트래킹
+  $('btnTrack').addEventListener('click', () => { if (!P.rec.active) setTrack(!P.track.on); });
 
   // 녹화
   $('btnRecord').addEventListener('click', onRecordClick);
@@ -2351,17 +2777,33 @@ function init() {
   bindPractice();
   bindEditor();
   bindTimeline();
+  loadPrefs();
   // 넓은 화면(태블릿 가로·PC)에서는 좌우 분할을 기본으로
   if (window.innerWidth >= 860) P.split = 'side';
   applySplitUI();
   syncCamUI();
   syncMicUI();
   syncRecordUI();
+  applyRecRatioUI();
   updateSourceUI();
+  syncTrackUI();
+  updateCamFacingUI();
+  updateTrackOverlay();
   loadLocalSource({ type: 'preset', preset: '24', url: PRESETS['24'].url, name: PRESETS['24'].short, full: PRESETS['24'].full, cn: PRESETS['24'].cn });
   // 카메라는 첫 진입 후 조용히 요청
   setTimeout(() => { enableCamera().catch(() => {}); }, 300);
 }
+
+/* 검증·디버깅용 읽기 전용 핸들(사용 기능에는 영향 없음) */
+try {
+  window.TAICHI_DEBUG = {
+    get rec() { return { active: P.rec.active, W: P.rec.W, H: P.rec.H, mode: P.rec.mode, ratio: P.rec.ratio, trackOn: P.rec.trackOn, canvas: P.rec.canvas }; },
+    get track() { return { on: P.track.on, cx: P.track.cx, cy: P.track.cy, rawX: P.track.rawX, rawY: P.track.rawY, conf: P.track.conf }; },
+    get cam() { return { on: P.cam.on, facing: P.cam.facing, w: selfVideo().videoWidth, h: selfVideo().videoHeight }; },
+    get state() { return { recMode: P.recMode, recRatio: P.recRatio, split: P.split, eff: effectiveRecMode() }; },
+    computeRecSize, getTrackCrop
+  };
+} catch (e) { /* ignore */ }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();

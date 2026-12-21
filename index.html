@@ -80,7 +80,7 @@
       </div>
     </div>
     <div class="yt-row" id="ytRow" hidden>
-      <input type="url" id="ytUrlInput" placeholder="유튜브·비리비리 링크 붙여넣기 — https://youtu.be/… 또는 bilibili.com/video/BV…" autocomplete="off" spellcheck="false" inputmode="url">
+      <input type="url" id="ytUrlInput" value="https://youtu.be/FFaNPe9dvSo" placeholder="유튜브·비리비리 링크 붙여넣기 — https://youtu.be/… 또는 bilibili.com/video/BV…" autocomplete="off" spellcheck="false" inputmode="url">
       <button class="btn jade" id="btnYtAdd">불러오기</button>
     </div>
     <div class="notice amber" id="ytNotice" hidden>
@@ -104,6 +104,8 @@
       </div>
       <div class="panel panel-self" id="panelSelf">
         <video id="selfVideo" playsinline autoplay muted></video>
+        <canvas class="track-overlay" id="trackOverlay" hidden aria-hidden="true"></canvas>
+        <div class="track-chip" id="trackChip" hidden><i></i>자동 트래킹 · 중앙 유지</div>
         <div class="self-placeholder" id="selfPlaceholder">
           <span class="placeholder-ring" aria-hidden="true"></span>
           <p>전면 카메라를 켜면<br>거울처럼 내 모습을 보며 따라 할 수 있어요</p>
@@ -169,6 +171,16 @@
           <button type="button" data-recmode="split" class="is-active" aria-pressed="true">2분할 같이</button>
         </div>
       </div>
+      <div class="rec-mode" role="group" aria-label="녹화 비율">
+        <span class="rec-mode-label">비율</span>
+        <div class="seg rec-seg" id="recRatioSeg" role="group" aria-label="녹화 비율 선택">
+          <button type="button" data-ratio="16:9" aria-pressed="false">가로 16:9</button>
+          <button type="button" data-ratio="9:16" aria-pressed="false">세로 9:16</button>
+          <button type="button" data-ratio="auto" class="is-active" aria-pressed="true">자동</button>
+        </div>
+      </div>
+      <button class="btn toggle rec-track" id="btnTrack" aria-pressed="false"><span aria-hidden="true">🎯</span>자동 트래킹 <span class="track-state" id="trackState">꺼짐</span></button>
+      <button class="btn toggle" id="btnCamFlip" aria-label="전면/후면 카메라 전환"><span aria-hidden="true">🔄</span>카메라 전환</button>
       <span class="rec-hint" id="recHint">녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.</span>
       <button class="btn gold" id="btnGoEditor" hidden>편집 스튜디오에서 다듬기 →</button>
     </div>
@@ -180,7 +192,7 @@
       <li><b>시범 선택</b> — 양식 24식·태극선 프리셋, 내 영상, 영상 링크(유튜브·비리비리) 중에서 고릅니다.</li>
       <li><b>구도 맞추기</b> — <i>좌우 분할</i>과 <i>위치 바꾸기</i>로 시범과 내 모습을 원하는 방향으로 놓고, <i>거울 반전</i>으로 시범을 좌우 반전해 따라 하기 쉽게 만듭니다.</li>
       <li><b>구간 반복</b> — 어려운 동작은 A 지정·B 지정 후 <i>반복</i>을 켜고 0.5x·0.75x로 천천히 익힙니다.</li>
-      <li><b>녹화</b> — 녹화 방식을 <i>내 모습만</i> 또는 <i>2분할 같이</i> 고르고, 녹화를 누르면 카운트다운 뒤 선택한 화면으로 담기며 시범 영상 소리(음악·구령)도 함께 담깁니다.</li>
+      <li><b>녹화</b> — 녹화 방식을 <i>내 모습만</i> 또는 <i>2분할 같이</i> 고르고, <i>비율</i>(가로 16:9 · 세로 9:16 · 자동)과 <i>🎯 자동 트래킹</i>을 정한 뒤 녹화를 누르면 카운트다운 뒤 선택한 화면으로 담기며 시범 영상 소리(음악·구령)도 함께 담깁니다. 세로로 세워 둔 기기에서도 <i>가로 16:9</i>를 고르면 넓은 가로 영상으로 담기고, <i>자동 트래킹</i>을 켜면 움직이는 내 모습을 화면 가운데에 유지합니다.</li>
       <li><b>편집 · 저장</b> — 녹화가 끝나면 편집 스튜디오에서 앞뒤 자르기, 좌우 반전, 배속, 시범 소리·내 음악을 골라 내보냅니다.</li>
     </ol>
   </details>

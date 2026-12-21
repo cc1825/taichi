@@ -191,6 +191,16 @@ main{position:relative;z-index:1}
 #demoVideo{object-fit:contain}
 #demoVideo.mirrored{transform:scaleX(-1)}
 #selfVideo{object-fit:contain;background:transparent;transform:scaleX(-1)}
+.panel-self.is-rear #selfVideo{transform:none}
+.track-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;display:block}
+.track-chip{
+  position:absolute;left:10px;bottom:10px;z-index:2;display:inline-flex;align-items:center;gap:6px;
+  padding:4px 9px;border-radius:999px;background:rgba(14,17,13,.7);border:1px solid rgba(232,201,135,.5);
+  color:#f6e7c4;font-size:10.5px;font-weight:600;letter-spacing:.02em;pointer-events:none;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+.track-chip i{width:6px;height:6px;border-radius:50%;background:#ffd98a;box-shadow:0 0 0 0 rgba(255,217,138,.65);animation:trackpulse 1.6s ease-out infinite}
+@keyframes trackpulse{0%{box-shadow:0 0 0 0 rgba(255,217,138,.6)}100%{box-shadow:0 0 0 7px rgba(255,217,138,0)}}
 .yt-holder{position:absolute;inset:0;background:#000}
 .yt-holder.mirrored{transform:scaleX(-1)}
 #ytPlayer{position:absolute;inset:0}
@@ -264,6 +274,10 @@ body.is-bili #btnPlay,body.is-bili #btnRestart,body.is-bili #speedSeg,body.is-bi
 .rec-mode{display:inline-flex;align-items:center;gap:7px}
 .rec-mode-label{font-size:12px;font-weight:600;color:var(--ink-soft);white-space:nowrap}
 .rec-seg button{padding:7px 13px;white-space:nowrap}
+.rec-track{gap:5px}
+.rec-track .track-state{font-size:11px;font-weight:600;opacity:.72}
+.rec-track[aria-pressed="true"]{background:linear-gradient(150deg,rgba(200,157,75,.22),rgba(156,117,39,.14));border-color:var(--gold);color:#6d5019;box-shadow:inset 0 0 0 1px rgba(156,117,39,.25)}
+.rec-track[aria-pressed="true"] .track-state{opacity:.95}
 .guide-strip{margin-top:11px;padding:11px 16px;font-size:12.5px;color:var(--ink-soft)}
 .guide-strip summary{cursor:pointer;font-weight:600;color:var(--ink);list-style:none;display:flex;align-items:center;gap:8px}
 .guide-strip summary::-webkit-details-marker{display:none}
@@ -579,6 +593,10 @@ body[data-tab="editor"] .site-foot{color:#5f6475;border-top-color:#1e212b}
   .btn.primary.lg{padding:11px 18px;font-size:14px}
   .rec-hint{flex-basis:100%;order:3;min-width:0}
   .rec-btn{padding:11px 18px 11px 12px;font-size:14px}
+  .rec-mode{flex-wrap:wrap}
+  .rec-seg button{padding:6px 9px;font-size:11.5px}
+  .rec-track,.rec-line>#btnCamFlip{padding:7px 10px;font-size:12px}
+  .track-chip{left:7px;bottom:7px;padding:3px 8px;font-size:9.5px}
   .guide-hero{padding:22px 14px 18px}
   .guide-hero-seal{display:none}
   .gp-grid,.gs-grid{grid-template-columns:1fr}
@@ -608,5 +626,5 @@ body[data-tab="editor"] .site-foot{color:#5f6475;border-top-color:#1e212b}
   .chip-cn{display:none}
 }
 @media (prefers-reduced-motion:reduce){
-  .taiji-watermark,.count-ripple,.rec-btn.recording,.rec-pill i{animation:none}
+  .taiji-watermark,.count-ripple,.rec-btn.recording,.rec-pill i,.track-chip i{animation:none}
 }

@@ -80,7 +80,7 @@
       </div>
     </div>
     <div class="yt-row" id="ytRow" hidden>
-      <input type="url" id="ytUrlInput" placeholder="粘贴 YouTube 或哔哩哔哩链接 — https://youtu.be/… 或 bilibili.com/video/BV…" autocomplete="off" spellcheck="false" inputmode="url">
+      <input type="url" id="ytUrlInput" value="https://youtu.be/FFaNPe9dvSo" placeholder="粘贴 YouTube 或哔哩哔哩链接 — https://youtu.be/… 或 bilibili.com/video/BV…" autocomplete="off" spellcheck="false" inputmode="url">
       <button class="btn jade" id="btnYtAdd">加载</button>
     </div>
     <div class="notice amber" id="ytNotice" hidden>
@@ -104,6 +104,8 @@
       </div>
       <div class="panel panel-self" id="panelSelf">
         <video id="selfVideo" playsinline autoplay muted></video>
+        <canvas class="track-overlay" id="trackOverlay" hidden aria-hidden="true"></canvas>
+        <div class="track-chip" id="trackChip" hidden><i></i>自动跟踪 · 保持居中</div>
         <div class="self-placeholder" id="selfPlaceholder">
           <span class="placeholder-ring" aria-hidden="true"></span>
           <p>打开前置摄像头后，<br>就像照镜子一样看着自己跟练</p>
@@ -169,6 +171,16 @@
           <button type="button" data-recmode="split" class="is-active" aria-pressed="true">分屏同录</button>
         </div>
       </div>
+      <div class="rec-mode" role="group" aria-label="录制比例">
+        <span class="rec-mode-label">比例</span>
+        <div class="seg rec-seg" id="recRatioSeg" role="group" aria-label="选择录制比例">
+          <button type="button" data-ratio="16:9" aria-pressed="false">横屏 16:9</button>
+          <button type="button" data-ratio="9:16" aria-pressed="false">竖屏 9:16</button>
+          <button type="button" data-ratio="auto" class="is-active" aria-pressed="true">自动</button>
+        </div>
+      </div>
+      <button class="btn toggle rec-track" id="btnTrack" aria-pressed="false"><span aria-hidden="true">🎯</span>自动跟踪 <span class="track-state" id="trackState">关闭</span></button>
+      <button class="btn toggle" id="btnCamFlip" aria-label="切换前置/后置摄像头"><span aria-hidden="true">🔄</span>切换摄像头</button>
       <span class="rec-hint" id="recHint">按下录制按钮后经过 3·2·1，示范视频和你的身影会以分屏一起录入，示范声音也会一起录下。</span>
       <button class="btn gold" id="btnGoEditor" hidden>去剪辑工作室精修 →</button>
     </div>
@@ -180,7 +192,7 @@
       <li><b>选择示范</b> — 从24式太极拳·太极扇预设、我的视频、视频链接(YouTube·B站)中选择。</li>
       <li><b>调整构图</b> — 用<i>左右分屏</i>和<i>交换位置</i>把示范和自己摆在想要的方向，再用<i>镜像翻转</i>把示范左右翻转，更方便跟练。</li>
       <li><b>区间循环</b> — 遇到难的动作，指定 A、指定 B 后打开<i>循环</i>，用 0.5x·0.75x 慢慢练。</li>
-      <li><b>录制</b> — 选择<i>只录我</i>或<i>分屏同录</i>，按下录制后经过倒计时，按所选画面录入，示范视频的声音(音乐·口令)也会一起录下。</li>
+      <li><b>录制</b> — 选择<i>只录我</i>或<i>分屏同录</i>，设定<i>比例</i>(横屏 16:9 · 竖屏 9:16 · 自动)和<i>🎯 自动跟踪</i>后按下录制，经过倒计时按所选画面录入，示范视频的声音(音乐·口令)也会一起录下。竖着摆放的设备选择<i>横屏 16:9</i>也能录成宽屏画面，开启<i>自动跟踪</i>后画面会把你保持在中央。</li>
       <li><b>剪辑 · 保存</b> — 录制结束后在剪辑工作室里裁剪首尾、左右翻转、调整倍速，选择示范原声或自己的音乐后导出。</li>
     </ol>
   </details>
