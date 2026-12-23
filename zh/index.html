@@ -111,7 +111,7 @@
           <p>打开前置摄像头后，<br>就像照镜子一样看着自己跟练</p>
           <button class="btn jade sm" id="btnCamEnable"><svg class="ic"><use href="#i-camera"/></svg>打开摄像头</button>
         </div>
-        <div class="panel-tag">我的画面 <span class="cam-state" id="camState">关闭</span></div>
+        <div class="panel-tag">我的画面 <span class="cam-lens" id="camLensTag" hidden></span><span class="cam-state" id="camState">关闭</span></div>
         <div class="rec-pill" id="recPill" hidden><i></i>REC <span id="recTime">00:00</span></div>
       </div>
       <div class="countdown" id="countdown" hidden>
@@ -181,6 +181,7 @@
       </div>
       <button class="btn toggle rec-track" id="btnTrack" aria-pressed="false"><span aria-hidden="true">🎯</span>自动跟踪 <span class="track-state" id="trackState">关闭</span></button>
       <button class="btn toggle" id="btnCamFlip" aria-label="切换前置/后置摄像头"><span aria-hidden="true">🔄</span>切换摄像头</button>
+      <button class="btn toggle" id="btnLens" aria-pressed="true" aria-label="切换最大广角(超广角)与普通广角镜头" title="在最大广角(超广角 0.5×)与普通广角(1×)镜头之间切换。"><span aria-hidden="true">⤢</span><span id="lensBtnLabel">超广角优先</span></button>
       <span class="rec-hint" id="recHint">按下录制按钮后经过 3·2·1，示范视频和你的身影会以分屏一起录入，示范声音也会一起录下。</span>
       <button class="btn gold" id="btnGoEditor" hidden>去剪辑工作室精修 →</button>
     </div>
@@ -192,7 +193,7 @@
       <li><b>选择示范</b> — 从24式太极拳·太极扇预设、我的视频、视频链接(YouTube·B站)中选择。</li>
       <li><b>调整构图</b> — 用<i>左右分屏</i>和<i>交换位置</i>把示范和自己摆在想要的方向，再用<i>镜像翻转</i>把示范左右翻转，更方便跟练。</li>
       <li><b>区间循环</b> — 遇到难的动作，指定 A、指定 B 后打开<i>循环</i>，用 0.5x·0.75x 慢慢练。</li>
-      <li><b>录制</b> — 选择<i>只录我</i>或<i>分屏同录</i>，设定<i>比例</i>(横屏 16:9 · 竖屏 9:16 · 自动)和<i>🎯 自动跟踪</i>后按下录制，经过倒计时按所选画面录入，示范视频的声音(音乐·口令)也会一起录下。竖着摆放的设备选择<i>横屏 16:9</i>也能录成宽屏画面，开启<i>自动跟踪</i>后画面会把你保持在中央。</li>
+      <li><b>录制</b> — 选择<i>只录我</i>或<i>分屏同录</i>，设定<i>比例</i>(横屏 16:9 · 竖屏 9:16 · 自动)和<i>🎯 自动跟踪</i>后按下录制，经过倒计时按所选画面录入，示范视频的声音(音乐·口令)也会一起录下。摄像头以<i>⤢ 超广角优先</i>方式打开，自动使用镜头支持的最大广角(后置超广角 0.5× 等)；摄像头画面与录制比例不同时也不会裁剪，会完整保留全部视野(空余处用暗色背景填充)。开启<i>自动跟踪</i>后，会在空余范围内平滑移动画面，让移动的身影保持在中央。</li>
       <li><b>剪辑 · 保存</b> — 录制结束后在剪辑工作室里裁剪首尾、左右翻转、调整倍速，选择示范原声或自己的音乐后导出。</li>
     </ol>
   </details>

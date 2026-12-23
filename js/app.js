@@ -158,7 +158,12 @@ const P = {
   countdown: true, demoAudible: true, micOn: false,
   yt: { id: null, player: null, ready: false, time: 0, duration: 0, state: -1 },
   bili: { bvid: null, page: 1 },
-  cam: { stream: null, on: false, facing: 'user' },
+  cam: {
+    stream: null, on: false, facing: 'user',
+    // lensPref 'max' = 렌즈가 허용하는 최대 광각(후면 초광각 0.5× 우선), 'wide' = 일반 광각(1×)
+    lensPref: 'max', lensKind: 'wide', lensLabel: '',
+    zoom: null, zoomMin: null, zoomMax: null, hasZoom: false, canUltra: null
+  },
   track: {
     on: false, cx: 0.5, cy: 0.46, rawX: 0.5, rawY: 0.46, conf: 0, lowFrames: 0,
     canvas: null, ctx: null, prev: null, bg: null, bgReady: false, last: 0, rafId: 0
@@ -480,6 +485,7 @@ function savePrefs() {
   try {
     localStorage.setItem('taichi.recRatio', P.recRatio);
     localStorage.setItem('taichi.trackOn', P.track.on ? '1' : '0');
+    localStorage.setItem('taichi.lensPref', P.cam.lensPref);
   } catch (e) { /* ignore */ }
 }
 
@@ -489,7 +495,25 @@ function loadPrefs() {
     if (r && REC_RATIOS.includes(r)) P.recRatio = r;
     const t = localStorage.getItem('taichi.trackOn');
     if (t === '1') P.track.on = true;
+    const lp = localStorage.getItem('taichi.lensPref');
+    if (lp === 'max' || lp === 'wide') P.cam.lensPref = lp;
   } catch (e) { /* ignore */ }
+}
+
+/* 녹화에 쓰이는 '내 모습' 패널의 가로세로 비율(내 모습만=self, 2분할=분할된 반쪽). */
+function selfPanelAspect() {
+  const eff = effectiveRecMode();
+  const sz = computeRecSize(eff === 'self' ? 'self' : 'split');
+  if (eff === 'self') return sz.W / sz.H;
+  return P.split === 'stack' ? sz.W / (sz.H / 2) : (sz.W / 2) / sz.H;
+}
+
+/* 카메라 화면 비율과 녹화 패널 비율이 달라서 "잘림 없는 전체 화면"으로 담아야 하는지 */
+function selfRatioDiffers() {
+  const v = selfVideo();
+  const vw = v.videoWidth || 0, vh = v.videoHeight || 0;
+  if (!vw || !vh) return false;
+  return Math.abs((vw / vh) / selfPanelAspect() - 1) >= 0.02;
 }
 
 function applyRecModeUI() {
@@ -529,6 +553,7 @@ function applyRecModeUI() {
     s = L('녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.', '按下录制后经过 3·2·1，示范视频和你的身影会以分屏一起录入，示范声音也会一起录下。');
   }
   if (P.track.on) s += L(' 🎯 자동 트래킹으로 내 모습을 화면 가운데에 유지해요.', ' 🎯 自动跟踪会把你的身影保持在画面中央。');
+  if (selfRatioDiffers()) s += L(' 📐 카메라 화면과 녹화 비율이 달라도 잘리지 않도록 전체 화각을 그대로 담고, 남는 자리는 어두운 배경으로 채워요.', ' 📐 即使摄像头画面与录制比例不同也不会裁剪，会保留完整视野，空余处用暗色背景填充。');
   hint.textContent = s;
 }
 
@@ -794,8 +819,94 @@ function checkAbLoop(t) {
   else abReturnToA();
 }
 
-/* ── 카메라 ── */
+/* ── 카메라 (최대 광각: 초광각 렌즈 우선 선택 + 최소 줌 배율) ── */
 const CAM_PLACEHOLDER_HTML = L('전면 카메라를 켜면<br>거울처럼 내 모습을 보며 따라 할 수 있어요', '打开前置摄像头后，<br>就像照镜子一样看着自己跟练');
+const CAM_ULTRA_RE = /ultra[\s_-]*wide|ultra[\s_-]*grande|超广角|超廣角|초광각|울트라\s*와이드|超広角/i;
+const CAM_TELE_RE = /telephoto|tele\b|望远|望遠|망원|長焦|长焦|遠攝|远摄/i;
+const CAM_FRONT_RE = /front|前置|전면|前面|フロント/i;
+const CAM_BACK_RE = /back|rear|后置|後置|후면|背面|後|リア/i;
+
+function zoomText(z) {
+  if (!Number.isFinite(z)) return '';
+  return (Math.round(z * 10) / 10) + '×';
+}
+
+function camDeviceFacing(label) {
+  const s = String(label || '');
+  if (CAM_FRONT_RE.test(s)) return 'user';
+  if (CAM_BACK_RE.test(s)) return 'environment';
+  return '';
+}
+
+async function listVideoInputs() {
+  try {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') return [];
+    const all = await navigator.mediaDevices.enumerateDevices();
+    return (all || []).filter(d => d && d.kind === 'videoinput');
+  } catch (e) { return []; }
+}
+
+/* 지금 facing 방향에서 렌즈 선호(pref: 'max'=최대 광각/초광각 우선, 'wide'=일반 광각)에 맞는 카메라 기기를 고른다.
+   없으면 null → 브라우저 기본(facingMode) 카메라로 안전하게 연다. */
+function pickCameraDevice(devices, facing, pref) {
+  const usable = (devices || []).filter(d => d && d.deviceId);
+  if (!usable.length) return null;
+  const isTele = d => CAM_TELE_RE.test(d.label || '');
+  const isUltra = d => CAM_ULTRA_RE.test(d.label || '') && !isTele(d);
+  const sameFacing = usable.filter(d => camDeviceFacing(d.label) === facing);
+  const pool = sameFacing.length ? sameFacing : usable.filter(d => !camDeviceFacing(d.label));
+  if (!pool.length) return null;
+  const ultra = pool.find(isUltra) || null;
+  const wide = pool.find(d => !isUltra(d) && !isTele(d) && /dual[\s_-]*wide|wide|triple|三摄|三鏡|双广角|双寬|デュアル|广角/i.test(d.label || ''))
+            || pool.find(d => !isUltra(d) && !isTele(d)) || null;
+  return pref === 'wide' ? wide : (ultra || null);
+}
+
+function camVideoConstraints(facing, deviceId) {
+  const v = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  if (deviceId) v.deviceId = { exact: deviceId };
+  else v.facingMode = { ideal: facing };
+  return { video: v, audio: false };
+}
+
+async function openCameraWithFallback(facing, deviceId) {
+  try {
+    return await navigator.mediaDevices.getUserMedia(camVideoConstraints(facing, deviceId));
+  } catch (e) {
+    if (!deviceId) throw e;
+    return null; // 지정한 렌즈를 열지 못하면 호출부에서 기본 카메라로 폴백
+  }
+}
+
+/* 트랙의 줌 범위를 읽고 렌즈가 허용하는 가장 넓은 화각(최소 배율)으로 맞춘다.
+   iOS Safari 17+는 다중 렌즈 후면 카메라에서 0.5×가 초광각, 1×가 일반 광각이다. */
+async function tuneLens(track) {
+  const info = { kind: 'wide', zoom: null, zoomMin: null, zoomMax: null, hasZoom: false, label: (track && track.label) || '' };
+  try {
+    const caps = (typeof track.getCapabilities === 'function' ? track.getCapabilities() : {}) || {};
+    const z = caps.zoom;
+    if (z && Number.isFinite(z.min) && Number.isFinite(z.max) && z.max > z.min) {
+      info.hasZoom = true; info.zoomMin = z.min; info.zoomMax = z.max;
+      let target = P.cam.lensPref === 'wide' ? Math.max(1, z.min) : z.min;
+      target = clamp(target, z.min, z.max);
+      const cur = (typeof track.getSettings === 'function' ? track.getSettings().zoom : undefined);
+      if (cur == null || Math.abs(cur - target) > 1e-3) {
+        try { await track.applyConstraints({ advanced: [{ zoom: target }] }); } catch (e) { /* 지원 안 하는 제약 → 기본 화각 그대로 */ }
+      }
+    }
+    const s = (typeof track.getSettings === 'function' ? track.getSettings() : {}) || {};
+    if (Number.isFinite(s.zoom)) info.zoom = s.zoom;
+  } catch (e) { /* capabilities 미지원 브라우저 */ }
+  const byLabel = CAM_ULTRA_RE.test(info.label) && !CAM_TELE_RE.test(info.label);
+  const byZoom = info.hasZoom && info.zoomMin < 1 && info.zoom != null && info.zoom <= info.zoomMin + 1e-3;
+  info.kind = (byLabel || byZoom) ? 'ultra' : 'wide';
+  return info;
+}
+
+function lensText(kind, zoom) {
+  if (kind === 'ultra') return (zoom != null && zoom < 1) ? L('초광각 ', '超广角 ') + zoomText(zoom) : L('초광각', '超广角');
+  return zoom != null ? L('광각 ', '广角 ') + zoomText(zoom) : L('광각', '广角');
+}
 
 function isSelfMirror() { return P.cam.facing !== 'environment'; }
 
@@ -805,6 +916,29 @@ function updateCamFacingUI() {
   const b = $('btnCamFlip');
   if (b) {
     b.title = rear ? L('전면 카메라로 전환', '切换到前置摄像头') : L('후면 카메라로 전환', '切换到后置摄像头');
+  }
+  updateCamLensUI();
+}
+
+function updateCamLensUI() {
+  const b = $('btnLens');
+  const tag = $('camLensTag');
+  const maxOn = P.cam.lensPref !== 'wide';
+  if (b) {
+    b.setAttribute('aria-pressed', maxOn ? 'true' : 'false');
+    const lab = $('lensBtnLabel');
+    if (lab) lab.textContent = maxOn ? L('초광각 우선', '超广角优先') : L('일반 광각', '普通广角');
+    if (P.cam.canUltra === false) {
+      b.disabled = true;
+      b.title = L('이 카메라(전면 등)는 초광각 렌즈가 없어 기본 광각으로 촬영해요.', '此摄像头(如前置)没有超广角镜头，将使用普通广角拍摄。');
+    } else {
+      b.disabled = false;
+      b.title = L('최대 광각(초광각 0.5×)과 일반 광각(1×) 렌즈를 전환해요.', '在最大广角(超广角 0.5×)与普通广角(1×)镜头之间切换。');
+    }
+  }
+  if (tag) {
+    tag.hidden = !(P.cam.on && P.cam.lensLabel);
+    tag.textContent = P.cam.lensLabel || '';
   }
 }
 
@@ -817,6 +951,8 @@ function syncCamUI() {
   $('camBtnLabel').textContent = P.cam.on ? L('카메라 끄기', '关闭摄像头') : L('카메라 켜기', '打开摄像头');
   if (!P.cam.on) resetTrackState();
   updateCamFacingUI();
+  updateCamLensUI();
+  applyRecModeUI();
   updateTrackOverlay();
 }
 
@@ -845,17 +981,48 @@ async function enableCamera(force) {
     return false;
   }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: P.cam.facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
-    });
+    const facing = P.cam.facing;
+    // 1) 권한이 이미 있으면 기기 이름이 보인다 → 선호 렌즈(후면 초광각 등)를 바로 지정해 연다.
+    const devices = await listVideoInputs();
+    const cand = pickCameraDevice(devices, facing, P.cam.lensPref);
+    let stream = cand ? await openCameraWithFallback(facing, cand.deviceId) : null;
+    if (!stream) {
+      stream = await navigator.mediaDevices.getUserMedia(camVideoConstraints(facing, null));
+      // 2) 첫 권한 허용 뒤에야 기기 목록에 이름이 붙는다. 기본 카메라로 열렸는데 더 넓은 렌즈 후보가 있으면 한 번 바꿔 연다.
+      if (!cand) {
+        const devs2 = await listVideoInputs();
+        const cand2 = pickCameraDevice(devs2, facing, P.cam.lensPref);
+        const t0 = stream.getVideoTracks()[0];
+        const curId = (t0 && typeof t0.getSettings === 'function' && t0.getSettings().deviceId) || null;
+        if (cand2 && cand2.deviceId && cand2.deviceId !== curId) {
+          try { stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
+          const s2 = await openCameraWithFallback(facing, cand2.deviceId);
+          if (s2) stream = s2;
+          else stream = await navigator.mediaDevices.getUserMedia(camVideoConstraints(facing, null));
+        }
+      }
+    }
     P.cam.stream = stream;
     const v = selfVideo();
     v.srcObject = stream;
     try { await v.play(); } catch (e) { /* ignore */ }
     const track = stream.getVideoTracks()[0];
-    if (track) track.addEventListener('ended', () => {
-      if (P.cam.stream === stream) { P.cam.stream = null; P.cam.on = false; syncCamUI(); }
-    });
+    if (track) {
+      track.addEventListener('ended', () => {
+        if (P.cam.stream === stream) { P.cam.stream = null; P.cam.on = false; syncCamUI(); }
+      });
+      const lens = await tuneLens(track);
+      P.cam.lensKind = lens.kind;
+      P.cam.zoom = lens.zoom;
+      P.cam.zoomMin = lens.zoomMin;
+      P.cam.zoomMax = lens.zoomMax;
+      P.cam.hasZoom = lens.hasZoom;
+      P.cam.lensLabel = lensText(lens.kind, lens.zoom);
+      // 이 방향에서 초광각을 고를 수 있는지: 초광각 렌즈가 있거나, 줌 최소 배율이 1× 미만이거나, 지금 초광각이면 된다.
+      const devNow = await listVideoInputs();
+      const hasUltraDev = !!pickCameraDevice(devNow, facing, 'max');
+      P.cam.canUltra = !!(hasUltraDev || (lens.hasZoom && lens.zoomMin < 1) || lens.kind === 'ultra');
+    }
     P.cam.on = true;
     resetTrackState();
     syncCamUI();
@@ -882,9 +1049,10 @@ async function flipCamera() {
   if (wasOn) { stopCameraStream(); syncCamUI(); }
   let ok = await enableCamera(true);
   if (ok) {
-    toast(next === 'environment'
+    const msg = next === 'environment'
       ? L('🔄 후면 카메라로 전환했어요.', '🔄 已切换到后置摄像头。')
-      : L('🔄 전면 카메라로 전환했어요.', '🔄 已切换到前置摄像头。'));
+      : L('🔄 전면 카메라로 전환했어요.', '🔄 已切换到前置摄像头。');
+    toast(P.cam.lensKind === 'ultra' ? msg + L(' (초광각 렌즈)', '（超广角镜头）') : msg);
     return;
   }
   if (wasOn) {
@@ -896,6 +1064,36 @@ async function flipCamera() {
   } else {
     toast(L('카메라를 켜지 못했어요.', '未能打开摄像头。'));
   }
+}
+
+/* 최대 광각(초광각 우선) ↔ 일반 광각(1×) 전환 */
+async function toggleLens() {
+  if (P.rec.active) return;
+  const prevPref = P.cam.lensPref;
+  P.cam.lensPref = prevPref === 'max' ? 'wide' : 'max';
+  savePrefs();
+  updateCamLensUI();
+  if (!P.cam.on) return;
+  resetTrackState();
+  stopCameraStream(); syncCamUI();
+  const ok = await enableCamera(true);
+  if (ok) {
+    const ultra = P.cam.lensKind === 'ultra';
+    if (P.cam.lensPref === 'max' && !ultra && P.cam.canUltra === false) {
+      toast(L('이 카메라(전면 등)에는 초광각 렌즈가 없어 기본 광각으로 촬영해요.', '此摄像头(如前置)没有超广角镜头，将使用普通广角拍摄。'), 3200);
+    } else if (ultra) {
+      toast(L('⤢ 초광각 렌즈로 전환했어요.', '⤢ 已切换到超广角镜头。'));
+    } else {
+      toast(L('📷 일반 광각으로 전환했어요.', '📷 已切换到普通广角。'));
+    }
+    return;
+  }
+  // 다시 열지 못하면 원래 선호로 되돌려 복구한다.
+  P.cam.lensPref = prevPref;
+  savePrefs();
+  updateCamLensUI();
+  await enableCamera(true);
+  toast(L('렌즈를 전환하지 못해 원래 설정으로 되돌렸어요.', '未能切换镜头，已恢复原设置。'), 3200);
 }
 
 /* ── 마이크 ── */
@@ -938,7 +1136,7 @@ async function setMic(on) {
    - 저해상도 분석 캔버스(긴 변 96px)에서 프레임 간 움직임 + 배경 대비 전경 + 피부색 가중 중심 계산
    - EMA 스무딩 + 데드존 + 클램프 → 떨림 없이 대상 (cx, cy) 추적
    ═══════════════════════════════════════════════════════════════ */
-const TRACK_ZOOM = 1.28;              // 트래킹 시 크롭 여유분(대상이 움직일 패닝 마진)
+const TRACK_ZOOM = 1.12;              // 같은 비율에서 트래킹 시 최소한의 크롭 여유분(대상이 움직일 패닝 마진) — 화각 보존을 위해 1.12로 줄임
 const TRACK_HOME = { x: 0.5, y: 0.46 };
 const TRACK_AW_MAX = 96;              // 분석 캔버스 긴 변(px)
 
@@ -1120,20 +1318,26 @@ function updateTrackOverlay() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, pw, ph);
   const vw = v.videoWidth, vh = v.videoHeight;
-  const eff = effectiveRecMode();
-  let aspect;
-  if (eff === 'self') { const sz = computeRecSize('self'); aspect = sz.W / sz.H; }
-  else aspect = pw / ph;
-  const crop = getTrackCrop(vw, vh, aspect, P.track.cx, P.track.cy, TRACK_ZOOM);
+  // 녹화에 쓰이는 '내 모습' 패널의 비율(내 모습만=self, 2분할=분할된 반쪽)
+  const aspect = selfPanelAspect();
+  const same = Math.abs((vw / vh) / aspect - 1) < 0.02;
   // 미리보기 <video>는 object-fit:contain + (전면이면) 좌우 반전이라 그 좌표계로 옮긴다.
   const sc = Math.min(pw / vw, ph / vh);
   const dw = vw * sc, dh = vh * sc, dx = (pw - dw) / 2, dy = (ph - dh) / 2;
   const mirror = isSelfMirror();
   const mx = u => dx + (mirror ? (1 - u) : u) * dw;
-  const xA = mx(crop.x / vw), xB = mx((crop.x + crop.w) / vw);
-  const rx0 = Math.min(xA, xB), rx1 = Math.max(xA, xB);
-  const ry0 = dy + (crop.y / vh) * dh, ry1 = dy + ((crop.y + crop.h) / vh) * dh;
-  // 크롭 바깥은 어둡게
+  let rx0, rx1, ry0, ry1;
+  if (same) {
+    // 비율이 같으면 패널을 꽉 채우고, 트래킹 중에는 TRACK_ZOOM 만큼만 살짝 크롭해 패닝한다.
+    const crop = getTrackCrop(vw, vh, aspect, P.track.cx, P.track.cy, TRACK_ZOOM);
+    const xA = mx(crop.x / vw), xB = mx((crop.x + crop.w) / vw);
+    rx0 = Math.min(xA, xB); rx1 = Math.max(xA, xB);
+    ry0 = dy + (crop.y / vh) * dh; ry1 = dy + ((crop.y + crop.h) / vh) * dh;
+  } else {
+    // 비율이 다르면 잘라내지 않고 카메라 화면 전체(0~1)를 그대로 담는다 → 녹화 프레임 = 카메라 화면 전체
+    rx0 = dx; rx1 = dx + dw; ry0 = dy; ry1 = dy + dh;
+  }
+  // 프레임 바깥은 어둡게
   g.fillStyle = 'rgba(8,10,8,.5)';
   g.fillRect(0, 0, pw, ry0);
   g.fillRect(0, ry1, pw, ph - ry1);
@@ -1277,16 +1481,64 @@ function drawDemoPanel(g, x, y, w, h) {
   g.restore();
 }
 
-function drawSelfPanel(g, x, y, w, h, fill) {
+/* 패널(w×h) 안에 원본(vw×vh)을 잘림 없이(contain) 담는 사각형과,
+   추적 중심(cx, cy)을 패널 중앙으로 끌어오기 위해 남는 여백 안에서 밀어 줄 이동량(px)을 계산한다.
+   여백을 넘지 않게 제한하므로 어떤 경우에도 화각이 잘리지 않는다. */
+function getFitRect(vw, vh, w, h, cx, cy, pan, flip) {
+  const s = Math.min(w / vw, h / vh);
+  const dw = vw * s, dh = vh * s;
+  const px = Math.max(0, (w - dw) / 2), py = Math.max(0, (h - dh) / 2);
+  let sx = 0, sy = 0;
+  if (pan) {
+    sx = clamp((flip ? cx - 0.5 : 0.5 - cx) * dw, -px, px);
+    sy = clamp((0.5 - cy) * dh, -py, py);
+  }
+  return { x: (w - dw) / 2 + sx, y: (h - dh) / 2 + sy, w: dw, h: dh, sx, sy, px, py };
+}
+
+/* 비율이 다른 패널: 잘림 없는 전체 화면(contain)을 중앙에 담고, 남는 여백은 같은 화면을
+   어둡게 덮은 cover 배경으로 채운다(iOS Safari는 ctx.filter blur 미지원 → 단색 대신 어두운 영상).
+   트래킹 중에는 여백 안에서 화면을 부드럽게 밀어 대상이 가운데에 오도록 한다. */
+function drawSelfFit(g, el, x, y, w, h, flip, cx, cy, pan) {
+  const vw = el.videoWidth || el.width || 0;
+  const vh = el.videoHeight || el.height || 0;
+  if (!vw || !vh) return false;
+  const r = getFitRect(vw, vh, w, h, cx, cy, pan, flip);
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  drawCover(g, el, x, y, w, h, flip);
+  g.fillStyle = 'rgba(9,11,8,.66)';
+  g.fillRect(x, y, w, h);
+  if (flip) {
+    g.save();
+    g.translate(x + r.x + r.w, y + r.y);
+    g.scale(-1, 1);
+    g.drawImage(el, 0, 0, vw, vh, 0, 0, r.w, r.h);
+    g.restore();
+  } else {
+    g.drawImage(el, x + r.x, y + r.y, r.w, r.h);
+  }
+  g.restore();
+  return true;
+}
+
+function drawSelfPanel(g, x, y, w, h) {
   g.save();
   g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = '#10140f'; g.fillRect(x, y, w, h);
   const v = selfVideo();
   let drawn = false;
-  if (P.cam.on && v.readyState >= 2 && v.videoWidth) {
-    if (P.track.on) drawn = drawTracked(g, v, x, y, w, h, isSelfMirror(), P.track.cx, P.track.cy, TRACK_ZOOM);
-    else if (fill) drawn = drawTracked(g, v, x, y, w, h, isSelfMirror(), TRACK_HOME.x, TRACK_HOME.y, 1);
-    else drawn = drawPanelVideo(g, v, x, y, w, h, isSelfMirror());
+  if (P.cam.on && v.readyState >= 2 && v.videoWidth && v.videoHeight) {
+    const vw = v.videoWidth, vh = v.videoHeight;
+    const same = Math.abs((vw / vh) / (w / h) - 1) < 0.02;
+    if (same) {
+      // 카메라 비율과 같으면 꽉 채운다(손실 없음). 트래킹 중에는 최소한의 여유(1.12×)로 패닝.
+      if (P.track.on) drawn = drawTracked(g, v, x, y, w, h, isSelfMirror(), P.track.cx, P.track.cy, TRACK_ZOOM);
+      else drawn = drawPanelVideo(g, v, x, y, w, h, isSelfMirror());
+    } else {
+      // 비율이 다르면 잘라내지 않고 전체 화면을 그대로 담는다(전신·좌우 동작이 잘리지 않도록).
+      drawn = drawSelfFit(g, v, x, y, w, h, isSelfMirror(), P.track.cx, P.track.cy, P.track.on);
+    }
   }
   if (!drawn) drawPanelPlaceholder(g, x, y, w, h, L('카메라 꺼짐', '摄像头关闭'));
   g.restore();
@@ -1303,8 +1555,8 @@ function drawRecordFrame(g, W, H) {
   g.fillRect(0, 0, W, H);
   g.restore();
   if (selfOnly) {
-    // 내 모습만: 선택한 비율(가로 16:9 · 세로 9:16 · 자동)의 캔버스를 빈 칸 없이 꽉 채워 담는다.
-    drawSelfPanel(g, 0, 0, W, H, true);
+    // 내 모습만: 선택한 비율(가로 16:9 · 세로 9:16 · 자동)의 캔버스에 화각을 잘라내지 않고 담는다.
+    drawSelfPanel(g, 0, 0, W, H);
     return;
   }
   const stack = P.split === 'stack';
@@ -1330,8 +1582,9 @@ function drawRecordFrame(g, W, H) {
 }
 
 function lockPractice(locked) {
-  document.querySelectorAll('.source-card .chip, #ownVideoInput, #btnYtAdd, #ytUrlInput, #btnSplitOrient, #btnSwap, #btnDemoMirror, #btnRestart, #speedSeg button, #btnSetA, #btnSetB, #btnAbToggle, #btnAbClear, #btnCamEnable2, #recModeSeg button, #recRatioSeg button, #btnTrack, #btnCamFlip').forEach(el => { el.disabled = locked; });
+  document.querySelectorAll('.source-card .chip, #ownVideoInput, #btnYtAdd, #ytUrlInput, #btnSplitOrient, #btnSwap, #btnDemoMirror, #btnRestart, #speedSeg button, #btnSetA, #btnSetB, #btnAbToggle, #btnAbClear, #btnCamEnable2, #recModeSeg button, #recRatioSeg button, #btnTrack, #btnCamFlip, #btnLens').forEach(el => { el.disabled = locked; });
   document.querySelectorAll('.source-card').forEach(el => el.classList.toggle('is-locked', locked));
+  if (!locked) updateCamLensUI(); // 잠금 해제 시 초광각 미지원 카메라의 비활성 상태를 되돌린다
 }
 
 function syncRecordUI() {
@@ -2517,6 +2770,10 @@ function bindPractice() {
     else enableCamera();
   });
   $('btnCamFlip').addEventListener('click', () => { if (!P.rec.active) flipCamera(); });
+  $('btnLens').addEventListener('click', () => { if (!P.rec.active) toggleLens(); });
+
+  // 내 카메라 화면 메타데이터가 준비되면 힌트(녹화 비율 안내)와 트래킹 가이드를 갱신
+  selfVideo().addEventListener('loadedmetadata', () => { applyRecModeUI(); updateTrackOverlay(); });
 
   // 녹화 방식 (내 모습만 / 2분할 같이)
   $('recModeSeg').addEventListener('click', e => {
@@ -2799,9 +3056,15 @@ try {
   window.TAICHI_DEBUG = {
     get rec() { return { active: P.rec.active, W: P.rec.W, H: P.rec.H, mode: P.rec.mode, ratio: P.rec.ratio, trackOn: P.rec.trackOn, canvas: P.rec.canvas }; },
     get track() { return { on: P.track.on, cx: P.track.cx, cy: P.track.cy, rawX: P.track.rawX, rawY: P.track.rawY, conf: P.track.conf }; },
-    get cam() { return { on: P.cam.on, facing: P.cam.facing, w: selfVideo().videoWidth, h: selfVideo().videoHeight }; },
+    get cam() {
+      return {
+        on: P.cam.on, facing: P.cam.facing, w: selfVideo().videoWidth, h: selfVideo().videoHeight,
+        lensPref: P.cam.lensPref, lensKind: P.cam.lensKind, lensLabel: P.cam.lensLabel,
+        zoom: P.cam.zoom, zoomMin: P.cam.zoomMin, zoomMax: P.cam.zoomMax, hasZoom: P.cam.hasZoom, canUltra: P.cam.canUltra
+      };
+    },
     get state() { return { recMode: P.recMode, recRatio: P.recRatio, split: P.split, eff: effectiveRecMode() }; },
-    computeRecSize, getTrackCrop
+    computeRecSize, getTrackCrop, getFitRect, selfPanelAspect, TRACK_ZOOM
   };
 } catch (e) { /* ignore */ }
 

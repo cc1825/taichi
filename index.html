@@ -111,7 +111,7 @@
           <p>전면 카메라를 켜면<br>거울처럼 내 모습을 보며 따라 할 수 있어요</p>
           <button class="btn jade sm" id="btnCamEnable"><svg class="ic"><use href="#i-camera"/></svg>카메라 켜기</button>
         </div>
-        <div class="panel-tag">내 모습 <span class="cam-state" id="camState">꺼짐</span></div>
+        <div class="panel-tag">내 모습 <span class="cam-lens" id="camLensTag" hidden></span><span class="cam-state" id="camState">꺼짐</span></div>
         <div class="rec-pill" id="recPill" hidden><i></i>REC <span id="recTime">00:00</span></div>
       </div>
       <div class="countdown" id="countdown" hidden>
@@ -181,6 +181,7 @@
       </div>
       <button class="btn toggle rec-track" id="btnTrack" aria-pressed="false"><span aria-hidden="true">🎯</span>자동 트래킹 <span class="track-state" id="trackState">꺼짐</span></button>
       <button class="btn toggle" id="btnCamFlip" aria-label="전면/후면 카메라 전환"><span aria-hidden="true">🔄</span>카메라 전환</button>
+      <button class="btn toggle" id="btnLens" aria-pressed="true" aria-label="최대 광각(초광각)과 일반 광각 렌즈 전환" title="최대 광각(초광각 0.5×)과 일반 광각(1×) 렌즈를 전환해요."><span aria-hidden="true">⤢</span><span id="lensBtnLabel">초광각 우선</span></button>
       <span class="rec-hint" id="recHint">녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.</span>
       <button class="btn gold" id="btnGoEditor" hidden>편집 스튜디오에서 다듬기 →</button>
     </div>
@@ -192,7 +193,7 @@
       <li><b>시범 선택</b> — 양식 24식·태극선 프리셋, 내 영상, 영상 링크(유튜브·비리비리) 중에서 고릅니다.</li>
       <li><b>구도 맞추기</b> — <i>좌우 분할</i>과 <i>위치 바꾸기</i>로 시범과 내 모습을 원하는 방향으로 놓고, <i>거울 반전</i>으로 시범을 좌우 반전해 따라 하기 쉽게 만듭니다.</li>
       <li><b>구간 반복</b> — 어려운 동작은 A 지정·B 지정 후 <i>반복</i>을 켜고 0.5x·0.75x로 천천히 익힙니다.</li>
-      <li><b>녹화</b> — 녹화 방식을 <i>내 모습만</i> 또는 <i>2분할 같이</i> 고르고, <i>비율</i>(가로 16:9 · 세로 9:16 · 자동)과 <i>🎯 자동 트래킹</i>을 정한 뒤 녹화를 누르면 카운트다운 뒤 선택한 화면으로 담기며 시범 영상 소리(음악·구령)도 함께 담깁니다. 세로로 세워 둔 기기에서도 <i>가로 16:9</i>를 고르면 넓은 가로 영상으로 담기고, <i>자동 트래킹</i>을 켜면 움직이는 내 모습을 화면 가운데에 유지합니다.</li>
+      <li><b>녹화</b> — 녹화 방식을 <i>내 모습만</i> 또는 <i>2분할 같이</i> 고르고, <i>비율</i>(가로 16:9 · 세로 9:16 · 자동)과 <i>🎯 자동 트래킹</i>을 정한 뒤 녹화를 누르면 카운트다운 뒤 선택한 화면으로 담기며 시범 영상 소리(음악·구령)도 함께 담깁니다. 카메라는 <i>⤢ 초광각 우선</i>으로 열려 렌즈가 허용하는 최대 광각(후면 초광각 0.5× 등)을 자동으로 쓰고, 카메라 화면과 녹화 비율이 달라도 잘라내지 않고 전체 화각을 그대로 담습니다(남는 자리는 어두운 배경). <i>자동 트래킹</i>을 켜면 여백 안에서 화면을 부드럽게 밀어 움직이는 내 모습을 가운데에 유지합니다.</li>
       <li><b>편집 · 저장</b> — 녹화가 끝나면 편집 스튜디오에서 앞뒤 자르기, 좌우 반전, 배속, 시범 소리·내 음악을 골라 내보냅니다.</li>
     </ol>
   </details>
