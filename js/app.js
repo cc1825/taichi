@@ -166,7 +166,7 @@ const P = {
   },
   track: {
     on: false, cx: 0.5, cy: 0.46, rawX: 0.5, rawY: 0.46, conf: 0, lowFrames: 0,
-    canvas: null, ctx: null, prev: null, bg: null, bgReady: false, last: 0, rafId: 0
+    canvas: null, ctx: null, prev: null, bg: null, bgReady: false, tone: null, last: 0, rafId: 0
   },
   audio: { ctx: null, dest: null, demoGain: null, micGain: null, demoSrc: null, micSrc: null, micStream: null },
   rec: { active: false, recorder: null, chunks: [], canvas: null, drawId: 0, timer: 0, startTs: 0, mime: '', ext: '', mode: 'split', ratio: 'auto', trackOn: false, W: 0, H: 0, sourceSnapshot: null },
@@ -508,12 +508,12 @@ function selfPanelAspect() {
   return P.split === 'stack' ? sz.W / (sz.H / 2) : (sz.W / 2) / sz.H;
 }
 
-/* 카메라 화면 비율과 녹화 패널 비율이 달라서 "잘림 없는 전체 화면"으로 담아야 하는지 */
-function selfRatioDiffers() {
+/* 세로로 선 카메라로 가로 비율(16:9 등)을 녹화하는 경우 → 가로 거치·후면 초광각 안내 */
+function recLandscapeHint() {
   const v = selfVideo();
   const vw = v.videoWidth || 0, vh = v.videoHeight || 0;
   if (!vw || !vh) return false;
-  return Math.abs((vw / vh) / selfPanelAspect() - 1) >= 0.02;
+  return vh > vw && selfPanelAspect() > 1.02;
 }
 
 function applyRecModeUI() {
@@ -552,8 +552,9 @@ function applyRecModeUI() {
   } else {
     s = L('녹화 버튼을 누르면 3·2·1 뒤 시범 영상과 내 모습이 2분할로 담기고, 시범 소리까지 함께 담겨요.', '按下录制后经过 3·2·1，示范视频和你的身影会以分屏一起录入，示范声音也会一起录下。');
   }
-  if (P.track.on) s += L(' 🎯 자동 트래킹으로 내 모습을 화면 가운데에 유지해요.', ' 🎯 自动跟踪会把你的身影保持在画面中央。');
-  if (selfRatioDiffers()) s += L(' 📐 카메라 화면과 녹화 비율이 달라도 잘리지 않도록 전체 화각을 그대로 담고, 남는 자리는 어두운 배경으로 채워요.', ' 📐 即使摄像头画面与录制比例不同也不会裁剪，会保留完整视野，空余处用暗色背景填充。');
+  if (P.track.on) s += L(' 🎯 자동 트래킹을 켜면 초광각으로 넓게 찍은 카메라 화면 안에서 녹화 창이 내 움직임을 따라 움직이며 화면을 꽉 채워요.', ' 🎯 开启自动跟踪后，录制窗口会在超广角宽幅画面中跟着你的移动而移动，并把画面铺满。');
+  else s += L(' 📐 초광각으로 넓게 찍고, 녹화 비율에 맞는 작은 창만 담아 화면을 꽉 채워요(어두운 여백 없음).', ' 📐 用超广角宽幅取景，只截取符合录制比例的小窗口并铺满画面(无暗色边)。');
+  if (recLandscapeHint()) s += L(' 📱 가로 16:9는 폰을 가로로 거치하거나 후면 초광각으로 넓게 잡으면 전신이 덜 잘려요.', ' 📱 录制横屏 16:9 时把手机横放，或用后置超广角取景，全身更不容易被裁掉。');
   hint.textContent = s;
 }
 
@@ -1136,8 +1137,17 @@ async function setMic(on) {
    - 저해상도 분석 캔버스(긴 변 96px)에서 프레임 간 움직임 + 배경 대비 전경 + 피부색 가중 중심 계산
    - EMA 스무딩 + 데드존 + 클램프 → 떨림 없이 대상 (cx, cy) 추적
    ═══════════════════════════════════════════════════════════════ */
-const TRACK_ZOOM = 1.12;              // 같은 비율에서 트래킹 시 최소한의 크롭 여유분(대상이 움직일 패닝 마진) — 화각 보존을 위해 1.12로 줄임
+/* 트래킹 크롭 배율 — 카메라 원본보다 작은 녹화 창(cover)을 이 배율만큼 더 줄여 패닝 여유를 만든다.
+   초광각은 원본 화각이 매우 넓어 1.85×(좌우로 원본 폭의 ±23%를 따라 이동), 일반 광각은 1.5×.
+   배율이 클수록 더 먼 곳까지 따라가지만 화면이 좁아지므로 2m 거리 전신과 균형을 맞춘 값. */
+const TRACK_ZOOM_ULTRA = 1.85;
+const TRACK_ZOOM_WIDE = 1.5;
 const TRACK_HOME = { x: 0.5, y: 0.46 };
+
+function trackZoom() {
+  const ultra = P.cam.lensKind === 'ultra' || (P.cam.zoom != null && P.cam.zoom <= 0.7);
+  return ultra ? TRACK_ZOOM_ULTRA : TRACK_ZOOM_WIDE;
+}
 const TRACK_AW_MAX = 96;              // 분석 캔버스 긴 변(px)
 
 function resetTrackState() {
@@ -1146,6 +1156,7 @@ function resetTrackState() {
   T.rawX = TRACK_HOME.x; T.rawY = TRACK_HOME.y;
   T.conf = 0; T.lowFrames = 0; T.last = 0;
   T.prev = null; T.bg = null; T.fgFrames = null; T.bgReady = false;
+  T.tone = null;
 }
 
 function isSkinTone(r, g, b) {
@@ -1190,6 +1201,7 @@ function analyzeTrackFrame() {
   }
   const m = 2;
   let sumW = 0, sumX = 0, sumY = 0;
+  let toneW = 0, toneR = 0, toneG = 0, toneB = 0;   // 지금 쫓는 대상의 색 모델(피부·옷 색) 표본
   for (let y = m; y < ah - m; y++) {
     const ny = (y + 0.5) / ah;
     for (let x = m; x < aw - m; x++) {
@@ -1200,13 +1212,20 @@ function analyzeTrackFrame() {
       const dPrev = Math.abs(lum - prev[i]);
       const dBg = Math.abs(lum - bg[i]);
       // 배경 모델: 평소 배경은 조명 변화에 맞춰 빠르게 적응하지만, 대상이 덮고 있는 동안(dBg 큼)에는 거의 얼어 둔다.
-      // → 대상이 지나간 뒤 원래 배경이 그대로 드러나 고스팅이 거의 생기지 않는다.
-      // 0.8초 이상 같은 자리에 멈춘 전경(카메라를 켤 때 이미 서 있던 사람 등)만 천천히 배경으로 흡수해 복구한다.
+      // 0.4초 이상 같은 자리에 멈춘 전경은 배경으로 흡수해(사람이 떠난 자리의 잔상 제거) 고스팅을 지운다.
+      // 단, 지금 쫓는 대상의 색(피부·옷 색 모델)과 비슷한 픽셀은 대상으로 보고 남겨 둔다
+      // → 제자리에 멈춰 서 있어도 대상을 놓치지 않고, 사람이 떠난 자리의 방 배경만 빠르게 지워진다.
       if (dPrev < 8) {
         if (dBg <= 20) { bg[i] += (lum - bg[i]) * 0.06; if (fgFrames[i]) fgFrames[i] = 0; }
         else {
           if (fgFrames[i] < 65000) fgFrames[i]++;
-          if (fgFrames[i] > 24) bg[i] += (lum - bg[i]) * 0.05;
+          if (fgFrames[i] > 12) {
+            let keep = isSkinTone(r, g, b);
+            if (!keep && T.tone) {
+              keep = Math.abs(r - T.tone.r) + Math.abs(g - T.tone.g) + Math.abs(b - T.tone.b) < 96;
+            }
+            if (!keep) bg[i] += (lum - bg[i]) * 0.08;
+          }
         }
       } else {
         fgFrames[i] = 0;
@@ -1225,7 +1244,13 @@ function analyzeTrackFrame() {
       const edge = Math.min(1, Math.min(bx, by) * 6 + 0.25);
       w *= edge;
       sumW += w; sumX += ((x + 0.5) / aw) * w; sumY += ny * w;
+      if (w >= 0.35) { toneW += w; toneR += r * w; toneG += g * w; toneB += b * w; }
     }
+  }
+  if (toneW >= 15) {
+    const tr = toneR / toneW, tg = toneG / toneW, tb = toneB / toneW;
+    if (!T.tone) T.tone = { r: tr, g: tg, b: tb };
+    else { T.tone.r += (tr - T.tone.r) * 0.08; T.tone.g += (tg - T.tone.g) * 0.08; T.tone.b += (tb - T.tone.b) * 0.08; }
   }
   const cov = sumW / n;
   T.conf = cov;
@@ -1293,15 +1318,41 @@ function setTrack(on, opts) {
   }
 }
 
-/* 미리보기 패널 위에 "이렇게 잘려 녹화된다"는 크롭 프레임과 추적 중심을 그린다. */
+/* 카메라 비율과 녹화 비율이 달라서 원래 생기는 좌우 여유(0~1).
+   예: 카메라가 16:9인데 9:16으로 담으면 cover 창은 원본 높이를 꽉 채우고 폭은 56%만 써서 좌우 여유가 이미 크다. */
+function coverSlackX(vw, vh, aspect) {
+  if (!vw || !vh) return 0;
+  const baseW = (vw / vh > aspect) ? vh * aspect : vw;
+  return Math.max(0, (vw - baseW) / vw);
+}
+
+/* 이 녹화 비율에 실제로 적용할 트래킹 배율 — 비율 차이로 이미 생긴 좌우 여유만큼은 확대를 덜 해,
+   9:16처럼 좁은 창(가로 카메라 → 세로 녹화)이 과도하게 확대되지 않게 한다. */
+function trackZoomFor(vw, vh, aspect) {
+  const z = trackZoom();
+  return 1 + (z - 1) * (1 - coverSlackX(vw, vh, aspect));
+}
+
+/* 카메라 원본에서 지금 '내 모습' 녹화에 쓰이는 크롭 창(항상 원본 안에 꽉 찬 cover 창).
+   트래킹 OFF = 중앙 고정(확대 없음), ON = 추적 중심을 따라 이동하며 배율만큼 작아진 창. */
+function selfCropRect(vw, vh, aspect) {
+  if (P.track.on) return getTrackCrop(vw, vh, aspect, P.track.cx, P.track.cy, trackZoomFor(vw, vh, aspect));
+  return getTrackCrop(vw, vh, aspect, TRACK_HOME.x, TRACK_HOME.y, 1);
+}
+
+/* 미리보기 패널 위에 "이렇게 잘려 녹화된다"는 크롭 프레임과 추적 중심을 그린다.
+   크롭 창이 카메라 원본보다 작으면(트래킹 ON 또는 비율이 달라 잘라 담을 때) 항상 표시한다. */
 function updateTrackOverlay() {
   const cv = $('trackOverlay');
   if (!cv) return;
   const panel = $('panelSelf');
   const v = selfVideo();
-  const show = !!(P.track.on && P.cam.on && v.videoWidth && v.videoHeight);
+  const camReady = !!(P.cam.on && v.videoWidth && v.videoHeight);
+  const cropNow = camReady ? selfCropRect(v.videoWidth, v.videoHeight, selfPanelAspect()) : null;
+  const frameSmaller = !!cropNow && (cropNow.w < v.videoWidth - 1 || cropNow.h < v.videoHeight - 1);
+  const show = !!(camReady && (P.track.on || frameSmaller));
   cv.hidden = !show;
-  $('trackChip').hidden = !show;
+  $('trackChip').hidden = !(P.track.on && camReady);
   if (!show) {
     if (cv._drawn) {
       try { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); } catch (e) { /* ignore */ }
@@ -1320,23 +1371,15 @@ function updateTrackOverlay() {
   const vw = v.videoWidth, vh = v.videoHeight;
   // 녹화에 쓰이는 '내 모습' 패널의 비율(내 모습만=self, 2분할=분할된 반쪽)
   const aspect = selfPanelAspect();
-  const same = Math.abs((vw / vh) / aspect - 1) < 0.02;
+  const crop = selfCropRect(vw, vh, aspect);
   // 미리보기 <video>는 object-fit:contain + (전면이면) 좌우 반전이라 그 좌표계로 옮긴다.
   const sc = Math.min(pw / vw, ph / vh);
   const dw = vw * sc, dh = vh * sc, dx = (pw - dw) / 2, dy = (ph - dh) / 2;
   const mirror = isSelfMirror();
   const mx = u => dx + (mirror ? (1 - u) : u) * dw;
-  let rx0, rx1, ry0, ry1;
-  if (same) {
-    // 비율이 같으면 패널을 꽉 채우고, 트래킹 중에는 TRACK_ZOOM 만큼만 살짝 크롭해 패닝한다.
-    const crop = getTrackCrop(vw, vh, aspect, P.track.cx, P.track.cy, TRACK_ZOOM);
-    const xA = mx(crop.x / vw), xB = mx((crop.x + crop.w) / vw);
-    rx0 = Math.min(xA, xB); rx1 = Math.max(xA, xB);
-    ry0 = dy + (crop.y / vh) * dh; ry1 = dy + ((crop.y + crop.h) / vh) * dh;
-  } else {
-    // 비율이 다르면 잘라내지 않고 카메라 화면 전체(0~1)를 그대로 담는다 → 녹화 프레임 = 카메라 화면 전체
-    rx0 = dx; rx1 = dx + dw; ry0 = dy; ry1 = dy + dh;
-  }
+  const xA = mx(crop.x / vw), xB = mx((crop.x + crop.w) / vw);
+  const rx0 = Math.min(xA, xB), rx1 = Math.max(xA, xB);
+  const ry0 = dy + (crop.y / vh) * dh, ry1 = dy + ((crop.y + crop.h) / vh) * dh;
   // 프레임 바깥은 어둡게
   g.fillStyle = 'rgba(8,10,8,.5)';
   g.fillRect(0, 0, pw, ry0);
@@ -1360,22 +1403,24 @@ function updateTrackOverlay() {
   g.moveTo(rx1 - k, ry1); g.lineTo(rx1, ry1); g.lineTo(rx1, ry1 - k);
   g.stroke();
   g.restore();
-  // 추적 중심점
-  const tx = mx(P.track.cx), ty = dy + P.track.cy * dh;
-  const pulse = 1 + 0.16 * Math.sin(performance.now() / 260);
-  g.save();
-  g.strokeStyle = 'rgba(255,255,255,.92)';
-  g.lineWidth = 1.6;
-  g.beginPath(); g.arc(tx, ty, 11 * pulse, 0, Math.PI * 2); g.stroke();
-  g.beginPath();
-  g.moveTo(tx - 17, ty); g.lineTo(tx - 7, ty);
-  g.moveTo(tx + 7, ty); g.lineTo(tx + 17, ty);
-  g.moveTo(tx, ty - 17); g.lineTo(tx, ty - 7);
-  g.moveTo(tx, ty + 7); g.lineTo(tx, ty + 17);
-  g.stroke();
-  g.fillStyle = '#ffd98a';
-  g.beginPath(); g.arc(tx, ty, 3.4, 0, Math.PI * 2); g.fill();
-  g.restore();
+  // 추적 중심점(트래킹 중에만)
+  if (P.track.on) {
+    const tx = mx(P.track.cx), ty = dy + P.track.cy * dh;
+    const pulse = 1 + 0.16 * Math.sin(performance.now() / 260);
+    g.save();
+    g.strokeStyle = 'rgba(255,255,255,.92)';
+    g.lineWidth = 1.6;
+    g.beginPath(); g.arc(tx, ty, 11 * pulse, 0, Math.PI * 2); g.stroke();
+    g.beginPath();
+    g.moveTo(tx - 17, ty); g.lineTo(tx - 7, ty);
+    g.moveTo(tx + 7, ty); g.lineTo(tx + 17, ty);
+    g.moveTo(tx, ty - 17); g.lineTo(tx, ty - 7);
+    g.moveTo(tx, ty + 7); g.lineTo(tx, ty + 17);
+    g.stroke();
+    g.fillStyle = '#ffd98a';
+    g.beginPath(); g.arc(tx, ty, 3.4, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
   cv._drawn = true;
 }
 
@@ -1420,12 +1465,9 @@ function getTrackCrop(vw, vh, aspect, cx, cy, zoom) {
   };
 }
 
-/* 트래킹 크롭 창을 패널에 꽉 차게 그린다(대상이 중앙에 유지되는 패닝). */
-function drawTracked(g, el, x, y, w, h, flip, cx, cy, zoom) {
-  const vw = el.videoWidth || el.width || 0;
-  const vh = el.videoHeight || el.height || 0;
-  if (!vw || !vh) return false;
-  const c = getTrackCrop(vw, vh, w / h, cx, cy, zoom);
+/* 카메라 원본의 크롭 창(c)을 패널에 꽉 차게 그린다(여백·레터박스 없음, 대상이 중앙에 유지되는 패닝). */
+function drawCropRect(g, el, x, y, w, h, flip, c) {
+  if (!c) return false;
   g.save();
   g.beginPath(); g.rect(x, y, w, h); g.clip();
   if (flip) {
@@ -1481,47 +1523,6 @@ function drawDemoPanel(g, x, y, w, h) {
   g.restore();
 }
 
-/* 패널(w×h) 안에 원본(vw×vh)을 잘림 없이(contain) 담는 사각형과,
-   추적 중심(cx, cy)을 패널 중앙으로 끌어오기 위해 남는 여백 안에서 밀어 줄 이동량(px)을 계산한다.
-   여백을 넘지 않게 제한하므로 어떤 경우에도 화각이 잘리지 않는다. */
-function getFitRect(vw, vh, w, h, cx, cy, pan, flip) {
-  const s = Math.min(w / vw, h / vh);
-  const dw = vw * s, dh = vh * s;
-  const px = Math.max(0, (w - dw) / 2), py = Math.max(0, (h - dh) / 2);
-  let sx = 0, sy = 0;
-  if (pan) {
-    sx = clamp((flip ? cx - 0.5 : 0.5 - cx) * dw, -px, px);
-    sy = clamp((0.5 - cy) * dh, -py, py);
-  }
-  return { x: (w - dw) / 2 + sx, y: (h - dh) / 2 + sy, w: dw, h: dh, sx, sy, px, py };
-}
-
-/* 비율이 다른 패널: 잘림 없는 전체 화면(contain)을 중앙에 담고, 남는 여백은 같은 화면을
-   어둡게 덮은 cover 배경으로 채운다(iOS Safari는 ctx.filter blur 미지원 → 단색 대신 어두운 영상).
-   트래킹 중에는 여백 안에서 화면을 부드럽게 밀어 대상이 가운데에 오도록 한다. */
-function drawSelfFit(g, el, x, y, w, h, flip, cx, cy, pan) {
-  const vw = el.videoWidth || el.width || 0;
-  const vh = el.videoHeight || el.height || 0;
-  if (!vw || !vh) return false;
-  const r = getFitRect(vw, vh, w, h, cx, cy, pan, flip);
-  g.save();
-  g.beginPath(); g.rect(x, y, w, h); g.clip();
-  drawCover(g, el, x, y, w, h, flip);
-  g.fillStyle = 'rgba(9,11,8,.66)';
-  g.fillRect(x, y, w, h);
-  if (flip) {
-    g.save();
-    g.translate(x + r.x + r.w, y + r.y);
-    g.scale(-1, 1);
-    g.drawImage(el, 0, 0, vw, vh, 0, 0, r.w, r.h);
-    g.restore();
-  } else {
-    g.drawImage(el, x + r.x, y + r.y, r.w, r.h);
-  }
-  g.restore();
-  return true;
-}
-
 function drawSelfPanel(g, x, y, w, h) {
   g.save();
   g.beginPath(); g.rect(x, y, w, h); g.clip();
@@ -1530,15 +1531,10 @@ function drawSelfPanel(g, x, y, w, h) {
   let drawn = false;
   if (P.cam.on && v.readyState >= 2 && v.videoWidth && v.videoHeight) {
     const vw = v.videoWidth, vh = v.videoHeight;
-    const same = Math.abs((vw / vh) / (w / h) - 1) < 0.02;
-    if (same) {
-      // 카메라 비율과 같으면 꽉 채운다(손실 없음). 트래킹 중에는 최소한의 여유(1.12×)로 패닝.
-      if (P.track.on) drawn = drawTracked(g, v, x, y, w, h, isSelfMirror(), P.track.cx, P.track.cy, TRACK_ZOOM);
-      else drawn = drawPanelVideo(g, v, x, y, w, h, isSelfMirror());
-    } else {
-      // 비율이 다르면 잘라내지 않고 전체 화면을 그대로 담는다(전신·좌우 동작이 잘리지 않도록).
-      drawn = drawSelfFit(g, v, x, y, w, h, isSelfMirror(), P.track.cx, P.track.cy, P.track.on);
-    }
+    // 카메라 화면은 넓게 두고, 녹화 비율(w/h)에 맞는 cover 크롭 창만 패널에 꽉 차게 담는다(여백 없음).
+    // 트래킹 ON이면 창이 배율만큼 작아진 만큼 추적 중심을 따라 좌우·상하로 부드럽게 움직인다.
+    const crop = selfCropRect(vw, vh, w / h);
+    drawn = drawCropRect(g, v, x, y, w, h, isSelfMirror(), crop);
   }
   if (!drawn) drawPanelPlaceholder(g, x, y, w, h, L('카메라 꺼짐', '摄像头关闭'));
   g.restore();
@@ -3064,7 +3060,8 @@ try {
       };
     },
     get state() { return { recMode: P.recMode, recRatio: P.recRatio, split: P.split, eff: effectiveRecMode() }; },
-    computeRecSize, getTrackCrop, getFitRect, selfPanelAspect, TRACK_ZOOM
+    computeRecSize, getTrackCrop, selfCropRect, selfPanelAspect, trackZoom, trackZoomFor,
+    TRACK_ZOOM_ULTRA, TRACK_ZOOM_WIDE, recLandscapeHint
   };
 } catch (e) { /* ignore */ }
 
